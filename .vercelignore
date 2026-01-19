@@ -1,0 +1,27 @@
+# Vercel ignore file
+# Bu dosyalar Vercel deployment'a dahil edilmez
+
+# Development files
+.env.local
+.env.development
+.env.test
+
+# SQLite database files (artık kullanmıyoruz ama yine de ignore edelim)
+*.db
+*.db-journal
+
+# Scripts (production'da gerekli değil)
+scripts/migrate-sqlite-to-postgres.js
+scripts/test-postgres-connection.js
+
+# Documentation
+*.md
+!README.md
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db

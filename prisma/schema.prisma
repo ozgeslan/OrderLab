@@ -1,0 +1,576 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Kullanıcı modeli
+model User {
+  id                String         @id @default(cuid())
+  name              String?
+  email             String         @unique
+  password          String
+  role              String         @default("user")
+  roleId            String?
+  roleRelation      Role?          @relation(fields: [roleId], references: [id])
+  status            String         @default("Aktif")
+  isHeadOfficeStaff Boolean        @default(false)
+  productGroups     String? // JSON string olarak saklanıyor
+  genders           String? // JSON string olarak saklanıyor
+  lastLoginAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  userCustomers     UserCustomer[]
+  carts             Cart[]
+  favorites         Favorite[]
+  userAssortments   UserAssortment[]
+  orders            Order[]
+
+  @@map("users")
+}
+
+// Rol modeli
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  permissions String? // JSON string olarak saklanıyor
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+
+  @@map("roles")
+}
+
+// Sezon modeli
+model Season {
+  id                String           @id @default(cuid())
+  code              String           @unique
+  name              String
+  markupSeason      String?
+  visibleToCustomer Boolean          @default(false)
+  startDate         DateTime?
+  endDate           DateTime?
+  status            String           @default("Aktif")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  products            Product[]
+  productRanges       ProductRange[]
+  productAssortments  ProductAssortment[]
+  productPrices       ProductPrice[]
+  productSegments     ProductSegment[]
+  carts               Cart[]
+  orders              Order[]
+
+  @@map("seasons")
+}
+
+// Aralık modeli (Range)
+model Range {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  description   String?
+  status        String         @default("Aktif")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  items         RangeItem[]
+  productRanges ProductRange[]
+
+  @@map("ranges")
+}
+
+// Aralık item'ları
+model RangeItem {
+  id        String   @id @default(cuid())
+  rangeId   String
+  range     Range    @relation(fields: [rangeId], references: [id], onDelete: Cascade)
+  sizeUS    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("range_items")
+}
+
+// Segment modeli
+model Segment {
+  id               String            @id @default(cuid())
+  name             String            @unique
+  description      String?
+  status           String            @default("Aktif")
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  customerSegments CustomerSegment[]
+  productSegments  ProductSegment[]
+
+  @@map("segments")
+}
+
+// Asorti modeli
+model Assortment {
+  id                 String              @id @default(cuid())
+  code               String              @unique
+  status             String              @default("Aktif")
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  items              AssortmentItem[]
+  cartItems          CartItem[]
+  productAssortments ProductAssortment[]
+  orderItems         OrderItem[]
+
+  @@map("assortments")
+}
+
+// Asorti item'ları
+model AssortmentItem {
+  id           String     @id @default(cuid())
+  assortmentId String
+  assortment   Assortment @relation(fields: [assortmentId], references: [id], onDelete: Cascade)
+  sizeUS       String
+  quantity     Int
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("assortment_items")
+}
+
+// Beden eşleştirme modeli
+model SizeMapping {
+  id        String   @id @default(cuid())
+  gender    String
+  sizeUS    String
+  sizeEU    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([gender, sizeUS])
+  @@map("size_mappings")
+}
+
+// Feature Dictionary modeli (Ürün özellikleri sözlüğü)
+model FeatureDictionary {
+  id          String   @id @default(cuid())
+  name        String // PACE, DISTANCE, SURFACE, RUNNER
+  attribute   String // Dropdown değeri
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([name, attribute])
+  @@index([name])
+  @@map("feature_dictionary")
+}
+
+// Ürün modeli
+model Product {
+  id                    String           @id @default(cuid())
+  code                  String
+  seasonId              String
+  season                Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  brand                 String?
+  styleCode             String?
+  colorCode             String?
+  colorDescription      String?
+  name                  String
+  modelName             String?
+  collectionName        String?
+  description           String?
+  productGroup          String?
+  gender                String?
+  division              String?
+  subCategory           String?
+  productTypeL1         String?
+  productTypeL2         String?
+  productTypeL3         String?
+  fitType               String?
+  sub1                  String?
+  sub2                  String?
+  waterproofing         String?
+  heelHeight            String?
+  carbonPlate           String?
+  pronationType         String?
+  cushioning            String?
+  pace                  String? // Feature Dictionary Attribute
+  distance              String? // Feature Dictionary Attribute
+  surface               String? // Feature Dictionary Attribute
+  runner                String? // Feature Dictionary Attribute
+  wtw                   String?
+  drop                  String?
+  recommendedAssortment String? // Önerilen Asorti
+  status                String           @default("Aktif") // 0: Pasif, 1: Aktif
+  marketingLevel        String? // "X" veya boş
+  statusChangeReason    String? // Statü pasif yapılırken neden
+  imageUrl              String? // Product code ile eşleşen görsel path
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  productRanges         ProductRange[]
+  productAssortments    ProductAssortment[]
+  bannerProducts        BannerProduct[]
+  productSegments       ProductSegment[]
+  productPrices         ProductPrice[]
+  cartItems             CartItem[]
+  favorites             Favorite[]
+  orderItems            OrderItem[]
+
+  @@unique([code, seasonId])
+  @@index([seasonId])
+  @@map("products")
+}
+
+// Ürün-Aralık-Sezon ilişkisi
+model ProductRange {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  rangeId   String
+  range     Range    @relation(fields: [rangeId], references: [id], onDelete: Cascade)
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, rangeId, seasonId])
+  @@map("product_ranges")
+}
+
+// Ürün-Asorti-Sezon ilişkisi
+model ProductAssortment {
+  id           String     @id @default(cuid())
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  assortmentId String
+  assortment   Assortment @relation(fields: [assortmentId], references: [id], onDelete: Cascade)
+  seasonId     String
+  season       Season     @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([productId, assortmentId, seasonId])
+  @@map("product_assortments")
+}
+
+// Cari (Müşteri) modeli
+model Customer {
+  id               String            @id @default(cuid())
+  mainCustomerCode String
+  mainCustomerName String
+  locationCode     String?
+  locationName     String?
+  customerCategory String?
+  paymentMethod    String? // Ödeme şekli
+  paymentTerms     String? // Vade bilgisi
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  userCustomers    UserCustomer[]
+  customerSegments CustomerSegment[]
+  cartItems        CartItem[]       @relation("CartItemLocation")
+  orderItems       OrderItem[]      @relation("OrderItemLocation")
+  orders           Order[]
+
+  @@unique([mainCustomerCode, locationCode])
+  @@map("customers")
+}
+
+// Kullanıcı-Cari ilişki tablosu
+model UserCustomer {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customerId    String
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  authorization Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, customerId])
+  @@map("user_customers")
+}
+
+// Cari-Segment ilişkisi (Many-to-Many)
+model CustomerSegment {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  segmentId  String
+  segment    Segment  @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([customerId, segmentId])
+  @@map("customer_segments")
+}
+
+// Ürün-Segment-Sezon ilişkisi (Many-to-Many)
+model ProductSegment {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  segmentId String
+  segment   Segment  @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, segmentId, seasonId])
+  @@index([productId, seasonId])
+  @@map("product_segments")
+}
+
+// Ürün Fiyat modeli (Sezon bazlı)
+model ProductPrice {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  currency  String // "Dolar", "Euro", "Sterlin", "PSF TRY"
+  price     Decimal
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, seasonId, currency])
+  @@index([productId, seasonId])
+  @@map("product_prices")
+}
+
+// Giriş ekranı arka plan görseli
+model LoginBackground {
+  id        String   @id @default(cuid())
+  imageUrl  String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("login_backgrounds")
+}
+
+// Banner modeli (Bayi panelinde gösterilecek)
+model Banner {
+  id          String          @id @default(cuid())
+  name        String
+  description String?
+  imageUrl    String
+  linkUrl     String?
+  order       Int             @default(0)
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  products    BannerProduct[]
+
+  @@map("banners")
+}
+
+// Ana Sayfa Ürün Grupları (Banner Tanımları - Çok Satanlar, vb.)
+model HomePageProductGroup {
+  id             String          @id @default(cuid())
+  name           String          @unique
+  description    String?
+  order          Int             @default(0)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  bannerProducts BannerProduct[]
+
+  @@map("homepage_product_groups")
+}
+
+// Ürün-Banner ilişkisi (Bir ürün birden fazla banner'da olabilir)
+model BannerProduct {
+  id                     String                @id @default(cuid())
+  bannerId               String
+  banner                 Banner                @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  productId              String
+  product                Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  homepageProductGroupId String?
+  homepageProductGroup   HomePageProductGroup? @relation(fields: [homepageProductGroupId], references: [id], onDelete: SetNull)
+  order                  Int                   @default(0)
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  @@unique([bannerId, productId])
+  @@map("banner_products")
+}
+
+// Footer ayarları
+model FooterSettings {
+  id             String   @id @default(cuid())
+  contactAddress String?
+  contactEmail   String?
+  contactPhone   String?
+  facebookUrl    String?
+  instagramUrl   String?
+  linkedinUrl    String?
+  aboutUsLink    String?
+  disclosureLink String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("footer_settings")
+}
+
+// Log modeli (Kullanıcı hareketleri)
+model Log {
+  id           String   @id @default(cuid())
+  userId       String?
+  userName     String?
+  userEmail    String?
+  action       String // Örn: "login", "create_user", "update_product", "view_page"
+  entity       String? // Örn: "User", "Product", "Order"
+  entityId     String? // İlgili entity'nin ID'si
+  description  String? // Detaylı açıklama
+  ipAddress    String?
+  userAgent    String?
+  method       String? // HTTP method (GET, POST, PUT, DELETE)
+  path         String? // API path veya sayfa path'i
+  statusCode   Int? // HTTP status code
+  requestData  String? // JSON string olarak request data
+  responseData String? // JSON string olarak response data
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("logs")
+}
+
+// Sepet modeli
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seasonId  String
+  season    Season     @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  items     CartItem[]
+
+  @@unique([userId, seasonId])
+  @@map("carts")
+}
+
+// Sepet öğeleri
+model CartItem {
+  id             String         @id @default(cuid())
+  cartId         String
+  cart           Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  assortmentId   String?
+  assortment     Assortment?    @relation(fields: [assortmentId], references: [id], onDelete: SetNull)
+  userAssortmentId String?
+  userAssortment UserAssortment? @relation(fields: [userAssortmentId], references: [id], onDelete: SetNull)
+  locationId     String?
+  location       Customer?      @relation("CartItemLocation", fields: [locationId], references: [id], onDelete: SetNull)
+  quantity       Int            @default(1)
+  addedBy        String         @default("user") // "user" veya "sales"
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([cartId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+// Favori ürünler
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@map("favorites")
+}
+
+// Kullanıcı kayıtlı asortileri
+model UserAssortment {
+  id              String                @id @default(cuid())
+  userId          String
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  productGroup    String?
+  gender          String?
+  sizeDistribution String? // JSON string olarak saklanıyor
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  items           UserAssortmentItem[]
+  cartItems       CartItem[]
+  orderItems      OrderItem[]
+
+  @@index([userId])
+  @@map("user_assortments")
+}
+
+// Kullanıcı asorti beden dağılımı
+model UserAssortmentItem {
+  id                String          @id @default(cuid())
+  userAssortmentId  String
+  userAssortment    UserAssortment  @relation(fields: [userAssortmentId], references: [id], onDelete: Cascade)
+  sizeUS            String
+  quantity          Int
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([userAssortmentId])
+  @@map("user_assortment_items")
+}
+
+// Sipariş modeli
+model Order {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seasonId        String
+  season          Season      @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  customerId      String
+  customer        Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status          String      @default("Beklemede") // "Beklemede", "Onaya Gönderildi", "Onaylandı", "Reddedildi"
+  totalAmount     Decimal     @default(0)
+  totalQuantity   Int         @default(0)
+  description     String?     // Açıklama (max 200 karakter)
+  contractApproved Boolean    @default(false)
+  submittedAt     DateTime?   // Onaya gönderilme tarihi
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  items           OrderItem[]
+
+  @@index([userId])
+  @@index([seasonId])
+  @@index([customerId])
+  @@index([status])
+  @@map("orders")
+}
+
+// Sipariş öğeleri
+model OrderItem {
+  id                String         @id @default(cuid())
+  orderId           String
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId         String
+  product           Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  locationId       String?
+  location          Customer?      @relation("OrderItemLocation", fields: [locationId], references: [id], onDelete: SetNull)
+  assortmentId     String?
+  assortment       Assortment?     @relation(fields: [assortmentId], references: [id], onDelete: SetNull)
+  userAssortmentId String?
+  userAssortment   UserAssortment? @relation(fields: [userAssortmentId], references: [id], onDelete: SetNull)
+  quantity         Int            @default(1) // Asorti katı
+  sizeQuantities   String?        // JSON: { "sizeUS": quantity }
+  unitPrice        Decimal        @default(0) // Birim fiyat (BAF veya PSF)
+  totalPrice       Decimal        @default(0) // Toplam fiyat
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}

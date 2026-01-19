@@ -1,0 +1,194 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Swagger UI Custom Styles */
+.swagger-container {
+  padding: 20px;
+}
+
+.swagger-ui .topbar {
+  display: none;
+}
+
+/* Modal Styles */
+body.modal-open {
+  overflow: hidden !important;
+}
+
+body.modal-open > *:not([data-modal-overlay]):not([data-custom-assortment-modal]):not([data-radix-select-trigger]):not([data-radix-select-content]):not([data-modal-select-content]):not([data-radix-portal]) {
+  position: relative;
+  z-index: 1 !important;
+}
+
+/* Radix Portal container'ı için özel kural - Modal'dan önde olmalı */
+[data-radix-portal] {
+  z-index: 100 !important;
+  pointer-events: auto !important;
+}
+
+body.modal-open [data-radix-portal],
+body.modal-open [data-radix-portal] * {
+  pointer-events: auto !important;
+  z-index: 100 !important;
+}
+
+body.modal-open [class*="fixed"]:not([data-modal-overlay]):not([data-modal-content]):not([data-custom-assortment-modal]):not([data-radix-select-trigger]):not([data-radix-select-content]):not([data-modal-select-content]) {
+  z-index: 1 !important;
+}
+
+/* Modal açıkken arka plan elementlerini devre dışı bırak */
+/* Modal açıkken arka plan elementlerini devre dışı bırak - Select component'lerini hariç tut */
+body.modal-open *:not([data-modal-content]):not([data-modal-content] *):not([data-modal-select-content]):not([data-modal-select-content] *):not([data-custom-assortment-modal]):not([data-custom-assortment-modal] *):not([role="combobox"]):not([role="combobox"] *):not([role="listbox"]):not([role="listbox"] *):not([role="option"]):not([role="option"] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *):not([data-radix-select-content]):not([data-radix-select-content] *):not([data-radix-select-viewport]):not([data-radix-select-viewport] *):not([data-radix-select-item]):not([data-radix-select-item] *):not([data-radix-popper-content-wrapper]):not([data-radix-popper-content-wrapper] *) {
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
+body.modal-open input:not([data-modal-content] *):not([data-modal-select-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *):not([role="combobox"] *),
+body.modal-open button:not([data-modal-content] *):not([data-modal-select-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *):not([role="combobox"]):not([role="combobox"] *),
+body.modal-open select:not([data-modal-content] *):not([data-modal-select-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *):not([role="combobox"] *),
+body.modal-open textarea:not([data-modal-content] *):not([data-modal-select-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *):not([role="combobox"] *) {
+  pointer-events: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+body.modal-open input:focus:not([data-modal-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *),
+body.modal-open button:focus:not([data-modal-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *),
+body.modal-open select:focus:not([data-modal-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *),
+body.modal-open textarea:focus:not([data-modal-content] *):not([data-custom-assortment-modal] *):not([data-radix-select-trigger]):not([data-radix-select-trigger] *) {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+}
+
+[data-modal-overlay] {
+  position: fixed !important;
+  z-index: 50 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+[data-modal-content] {
+  pointer-events: auto !important;
+  user-select: auto !important;
+  position: relative !important;
+  z-index: 51 !important;
+  display: block !important;
+}
+
+/* CustomAssortmentModal için özel stil - Dialog'un üstünde olmalı */
+[data-custom-assortment-modal] {
+  z-index: 10000000 !important;
+  isolation: auto !important;
+}
+
+/* Modal içindeki tüm elementler için pointer-events */
+[data-modal-content] * {
+  pointer-events: auto !important;
+}
+
+/* SelectTrigger için özel kural - modal içinde çalışmalı */
+[data-modal-content] [data-radix-select-trigger],
+[data-modal-content] [data-radix-select-trigger] *,
+body.modal-open [data-modal-content] [data-radix-select-trigger],
+body.modal-open [data-modal-content] [data-radix-select-trigger] *,
+body.modal-open [data-radix-select-trigger],
+body.modal-open [data-radix-select-trigger] * {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  z-index: auto !important;
+  user-select: auto !important;
+}
+
+/* SelectContent için özel kural - Portal ile body'ye render edildiği için */
+[data-modal-select-content],
+body.modal-open > [data-modal-select-content],
+body.modal-open [data-modal-select-content],
+body.modal-open [data-modal-select-content] * {
+  pointer-events: auto !important;
+  user-select: auto !important;
+  z-index: 100 !important;
+  visibility: visible !important;
+}
+
+/* Select dropdown z-index - modal'dan daha yüksek olmalı */
+[data-modal-select-content],
+[data-modal-select-content] *,
+body.modal-open [role="combobox"],
+body.modal-open [role="combobox"] *,
+body.modal-open button[role="combobox"],
+body.modal-open button[role="combobox"] *,
+body.modal-open [data-radix-select-content],
+body.modal-open [data-radix-select-content] *,
+body.modal-open [data-radix-select-trigger],
+body.modal-open [data-radix-select-trigger] *,
+body.modal-open [data-radix-select-viewport],
+body.modal-open [data-radix-select-viewport] *,
+body.modal-open [data-radix-select-item],
+body.modal-open [data-radix-select-item] *,
+body.modal-open [data-radix-popper-content-wrapper],
+body.modal-open [data-radix-popper-content-wrapper] * {
+  z-index: 100 !important;
+  pointer-events: auto !important;
+  user-select: auto !important;
+}
