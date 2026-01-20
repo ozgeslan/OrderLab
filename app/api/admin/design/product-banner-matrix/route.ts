@@ -11,8 +11,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // Aktif banner'ları getir
-    const banners = await prisma.banner.findMany({
+    // Aktif HomePageProductGroup'ları getir (Grup İsimlendirme ekranındaki gruplar)
+    const groups = await prisma.homePageProductGroup.findMany({
       where: { isActive: true },
       orderBy: { order: "asc" },
     })
@@ -30,26 +30,86 @@ export async function GET(request: NextRequest) {
       orderBy: { code: "asc" },
     })
 
-    // Banner-Product ilişkilerini getir
-    const bannerProducts = await prisma.bannerProduct.findMany({
-      where: {
-        banner: { isActive: true },
-      },
-      select: {
-        bannerId: true,
-        productId: true,
-      },
+    // BannerProduct ilişkilerini getir (hem homepageProductGroupId hem de banner ismi ile eşleştirme)
+    // Önce banner'ları getir (grup ismi ile eşleştirme için)
+    const activeBanners = await prisma.banner.findMany({
+      where: { isActive: true },
     })
+    
+    // Banner ismi -> Group ID mapping
+    const bannerNameToGroupId = new Map<string, string>()
+    groups.forEach((group) => {
+      const matchingBanner = activeBanners.find((b) => b.name === group.name)
+      if (matchingBanner) {
+        bannerNameToGroupId.set(matchingBanner.id, group.id)
+      }
+    })
+    
+    // BannerProduct ilişkilerini getir
+    let bannerProducts: any[] = []
+    
+    try {
+      const bannerProductConditions: any[] = []
+      
+      // Eğer gruplar varsa, homepageProductGroupId ile filtrele
+      if (groups.length > 0) {
+        const groupIds = groups.map(g => g.id).filter(Boolean)
+        if (groupIds.length > 0) {
+          bannerProductConditions.push({
+            homepageProductGroupId: { in: groupIds },
+          })
+        }
+      }
+      
+      // Eğer banner ID'leri varsa, bannerId ile filtrele
+      const bannerIds = Array.from(bannerNameToGroupId.keys()).filter(Boolean)
+      if (bannerIds.length > 0) {
+        bannerProductConditions.push({
+          bannerId: { in: bannerIds },
+        })
+      }
+      
+      // Eğer hiçbir koşul yoksa, tüm bannerProduct'ları getir (sadece ilk 1000)
+      if (bannerProductConditions.length > 0) {
+        bannerProducts = await prisma.bannerProduct.findMany({
+          where: {
+            OR: bannerProductConditions,
+          },
+          select: {
+            homepageProductGroupId: true,
+            bannerId: true,
+            productId: true,
+          },
+          take: 10000, // Limit ekle
+        })
+      }
+    } catch (bannerProductError: any) {
+      console.error("BannerProduct query hatası:", bannerProductError)
+      // Hata durumunda boş array kullan
+      bannerProducts = []
+    }
 
-    // Banner ID -> Product ID Set mapping oluştur
-    const bannerProductMap = new Map<string, Set<string>>()
-    banners.forEach((banner) => {
-      bannerProductMap.set(banner.id, new Set())
+    // Group ID -> Product ID Set mapping oluştur
+    const groupProductMap = new Map<string, Set<string>>()
+    groups.forEach((group) => {
+      groupProductMap.set(group.id, new Set())
     })
     bannerProducts.forEach((bp) => {
-      const productSet = bannerProductMap.get(bp.bannerId)
-      if (productSet) {
-        productSet.add(bp.productId)
+      let groupId: string | null = null
+      
+      // Önce homepageProductGroupId'den kontrol et
+      if (bp.homepageProductGroupId) {
+        groupId = bp.homepageProductGroupId
+      } else if (bp.bannerId) {
+        // Banner ID'den grup ID'sini bul
+        groupId = bannerNameToGroupId.get(bp.bannerId) || null
+      }
+      
+      if (groupId) {
+        const productSet = groupProductMap.get(groupId)
+        if (productSet) {
+          productSet.add(bp.productId)
+        }
       }
     })
 
@@ -64,23 +124,37 @@ export async function GET(request: NextRequest) {
         banners: {} as Record<string, boolean>,
       }
 
-      // Her banner için 1/0 değeri
-      banners.forEach((banner) => {
-        const productSet = bannerProductMap.get(banner.id)
-        row.banners[banner.id] = productSet?.has(product.id) || false
+      // Her grup için 1/0 değeri (banner key'i olarak group.id kullanıyoruz)
+      groups.forEach((group) => {
+        const productSet = groupProductMap.get(group.id)
+        row.banners[group.id] = productSet?.has(product.id) || false
       })
 
       return row
     })
 
+    // Banner formatında döndür (uyumluluk için)
+    const bannerList = groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+    }))
+
     return NextResponse.json({
-      banners,
+      banners: bannerList,
       products: matrix,
     })
   } catch (error: any) {
     console.error("Product-Banner matrix hatası:", error)
+    console.error("Error details:", {
+      message: error.message,
+      stack: error.stack,
+      name: error.name,
+    })
     return NextResponse.json(
-      { error: "Internal server error" },
+      { 
+        error: "Internal server error",
+        details: process.env.NODE_ENV === "development" ? error.message : undefined,
+      },
       { status: 500 }
     )
   }
@@ -104,63 +178,124 @@ export async function PUT(request: NextRequest) {
       )
     }
 
-    // Banner'ları ve grupları getir (isim eşleştirmesi için)
-    const banners = await prisma.banner.findMany({
-      where: { isActive: true },
-    })
+    // HomePageProductGroup'ları getir
     const groups = await prisma.homePageProductGroup.findMany({
       where: { isActive: true },
     })
 
-    // Banner ismi -> HomePageProductGroup ID mapping
-    const bannerNameToGroupId = new Map<string, string>()
-    banners.forEach((banner) => {
-      const matchingGroup = groups.find((g) => g.name === banner.name)
-      if (matchingGroup) {
-        bannerNameToGroupId.set(banner.id, matchingGroup.id)
+    // Banner'ları getir (BannerProduct için gerekli)
+    const banners = await prisma.banner.findMany({
+      where: { isActive: true },
+    })
+
+    // Group ID -> Banner ID mapping (grup ismi ile eşleştir)
+    const groupIdToBannerId = new Map<string, string>()
+    groups.forEach((group) => {
+      const matchingBanner = banners.find((b) => b.name === group.name)
+      if (matchingBanner) {
+        groupIdToBannerId.set(group.id, matchingBanner.id)
       }
     })
 
     // Her güncelleme için işlem yap
     for (const update of updates) {
       const { productId, bannerId, value } = update
+      // bannerId aslında groupId olarak kullanılıyor
+      const groupId = bannerId
+      const homepageProductGroupId = groupId
+      
+      // Banner ID'yi bul (eğer varsa)
+      let actualBannerId: string | null = null
+      const group = groups.find((g) => g.id === groupId)
+      if (group) {
+        const matchingBanner = banners.find((b) => b.name === group.name)
+        if (matchingBanner) {
+          actualBannerId = matchingBanner.id
+        } else {
+          // Banner bulunamazsa logla ama devam et
+          console.warn(`Banner bulunamadı grup için: ${group.name} (groupId: ${groupId})`)
+        }
+      } else {
+        console.warn(`Grup bulunamadı: ${groupId}`)
+      }
 
       if (value) {
-        // Banner'a ürün ekle
-        // Banner ismi ile eşleşen HomePageProductGroup ID'sini bul
-        const homepageProductGroupId = bannerNameToGroupId.get(bannerId) || null
-
-        try {
-          await prisma.bannerProduct.upsert({
-            where: {
-              bannerId_productId: {
-                bannerId,
-                productId,
+        // Gruba ürün ekle
+        if (actualBannerId) {
+          try {
+            await prisma.bannerProduct.upsert({
+              where: {
+                bannerId_productId: {
+                  bannerId: actualBannerId,
+                  productId,
+                },
               },
-            },
-            create: {
-              bannerId,
-              productId,
-              homepageProductGroupId,
-            },
-            update: {
-              homepageProductGroupId,
-            },
-          })
-        } catch (error: any) {
-          // Zaten varsa hata verme
-          if (error.code !== "P2002") {
-            throw error
+              create: {
+                bannerId: actualBannerId,
+                productId,
+                homepageProductGroupId,
+              },
+              update: {
+                homepageProductGroupId,
+              },
+            })
+          } catch (error: any) {
+            // Zaten varsa hata verme
+            if (error.code !== "P2002") {
+              console.error("BannerProduct upsert hatası:", error)
+              throw error
+            }
+          }
+        } else {
+          // Banner bulunamazsa homepageProductGroupId ile kayıt oluştur
+          // Önce mevcut bir banner bul veya ilk aktif banner'ı kullan
+          const firstActiveBanner = banners.find(b => b.isActive)
+          if (firstActiveBanner) {
+            try {
+              await prisma.bannerProduct.upsert({
+                where: {
+                  bannerId_productId: {
+                    bannerId: firstActiveBanner.id,
+                    productId,
+                  },
+                },
+                create: {
+                  bannerId: firstActiveBanner.id,
+                  productId,
+                  homepageProductGroupId,
+                },
+                update: {
+                  homepageProductGroupId,
+                },
+              })
+            } catch (error: any) {
+              if (error.code !== "P2002") {
+                console.error("BannerProduct upsert hatası (fallback banner):", error)
+                throw error
+              }
+            }
+          } else {
+            console.error(`Banner bulunamadı ve aktif banner da yok. Grup: ${groupId}, Product: ${productId}`)
           }
         }
       } else {
-        // Banner'dan ürünü çıkar
-        await prisma.bannerProduct.deleteMany({
-          where: {
-            bannerId,
-            productId,
-          },
-        })
+        // Gruptan ürünü çıkar
+        if (actualBannerId) {
+          await prisma.bannerProduct.deleteMany({
+            where: {
+              bannerId: actualBannerId,
+              productId,
+            },
+          })
+        } else {
+          // Banner bulunamazsa homepageProductGroupId ile sil
+          await prisma.bannerProduct.deleteMany({
+            where: {
+              homepageProductGroupId: groupId,
+              productId,
+            },
+          })
+        }
       }
     }
 

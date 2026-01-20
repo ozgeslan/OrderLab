@@ -96,19 +96,28 @@ export default function AddToCartModal({ product, open, onClose, onCartUpdate }:
         if (assortmentResponse.ok) {
           const assortments = await assortmentResponse.json()
           const recommended = assortments.find(
-            (a: Assortment) => a.code === product.recommendedAssortment
+            (a: Assortment) => a.code.trim().toLowerCase() === product.recommendedAssortment?.trim().toLowerCase()
           )
           if (recommended) {
             setRecommendedAssortments([recommended])
             // Minimum asorti miktarını hesapla
             const minQty = recommended.items.reduce((sum: number, item: any) => sum + item.quantity, 0)
             setMinAssortmentQuantity(minQty)
+          } else {
+            // Asorti bulunamadı, "Kendin Yarat" seçeneğini göster
+            setSelectedAssortmentType("custom")
           }
+        } else {
+          // API hatası, "Kendin Yarat" seçeneğini göster
+          setSelectedAssortmentType("custom")
         }
+      } else {
+        // recommendedAssortment yok, "Kendin Yarat" seçeneğini göster
+        setSelectedAssortmentType("custom")
       }
 
-      // Carileri yükle
-      const customersResponse = await fetch("/api/customer/customers")
+      // Carileri yükle (ürün segment'lerine göre filtrelenmiş)
+      const customersResponse = await fetch(`/api/customer/customers?productId=${product.id}`)
       if (customersResponse.ok) {
         const data = await customersResponse.json()
         setCustomers(data)

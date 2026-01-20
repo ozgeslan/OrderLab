@@ -61,36 +61,39 @@ export async function POST(request: NextRequest) {
       const trimmedDescription = description?.toString().trim() || null
 
       try {
-        // Raw SQL kullanarak upsert (Prisma generate çalışmamış olabilir)
-        // Önce mevcut kaydı kontrol et
-        const existing = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-          `SELECT id FROM feature_dictionary WHERE name = ? AND attribute = ? LIMIT 1`,
-          trimmedName,
-          trimmedAttribute
-        )
+        // PostgreSQL için Prisma ORM kullan (daha güvenli)
+        const existing = await prisma.featureDictionary.findUnique({
+          where: {
+            name_attribute: {
+              name: trimmedName,
+              attribute: trimmedAttribute
+            }
+          }
+        })
 
-        const now = new Date().toISOString()
-
-        if (existing && existing.length > 0) {
+        if (existing) {
           // Güncelle
-          await prisma.$executeRawUnsafe(
-            `UPDATE feature_dictionary SET description = ?, updatedAt = ? WHERE id = ?`,
-            trimmedDescription,
-            now,
-            existing[0].id
-          )
+          await prisma.featureDictionary.update({
+            where: {
+              name_attribute: {
+                name: trimmedName,
+                attribute: trimmedAttribute
+              }
+            },
+            data: {
+              description: trimmedDescription,
+              updatedAt: new Date()
+            }
+          })
         } else {
           // Yeni kayıt oluştur
-          const id = `fd_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`
-          await prisma.$executeRawUnsafe(
-            `INSERT INTO feature_dictionary (id, name, attribute, description, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`,
-            id,
-            trimmedName,
-            trimmedAttribute,
-            trimmedDescription,
-            now,
-            now
-          )
+          await prisma.featureDictionary.create({
+            data: {
+              name: trimmedName,
+              attribute: trimmedAttribute,
+              description: trimmedDescription
+            }
+          })
         }
 
         savedCount++

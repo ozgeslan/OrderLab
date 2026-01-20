@@ -8,6 +8,11 @@ const nextConfig = {
   experimental: {
     serverActions: true,
   },
+  // Build optimizasyonları
+  swcMinify: true,
+  compress: true,
+  // Vercel için
+  output: 'standalone',
 }
 
 module.exports = nextConfig

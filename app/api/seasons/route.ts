@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma"
 export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions)
-    if (!session || session.user.role !== "admin") {
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
@@ -16,6 +16,15 @@ export async function GET(request: NextRequest) {
     const where: any = {}
     if (status) {
       where.status = status
+    }
+
+    // Customer rolü için sadece visibleToCustomer: true olan sezonları göster
+    if (session.user.role === "customer") {
+      where.visibleToCustomer = true
+      // Customer için status kontrolü de yap (varsayılan olarak sadece Aktif sezonlar)
+      if (!status) {
+        where.status = "Aktif"
+      }
     }
 
     const seasons = await prisma.season.findMany({

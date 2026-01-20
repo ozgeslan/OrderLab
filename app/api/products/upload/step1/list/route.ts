@@ -10,23 +10,33 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // Raw SQL ile FeatureDictionary kayıtlarını getir
-    const records = await prisma.$queryRawUnsafe<Array<{
-      id: string
-      name: string
-      attribute: string
-      description: string | null
-      createdAt: string
-      updatedAt: string
-    }>>(
-      `SELECT id, name, attribute, description, createdAt, updatedAt FROM feature_dictionary ORDER BY name, attribute`
-    )
+    // Prisma ORM ile FeatureDictionary kayıtlarını getir
+    const records = await prisma.featureDictionary.findMany({
+      orderBy: [
+        { name: "asc" },
+        { attribute: "asc" }
+      ]
+    })
 
     return NextResponse.json(records)
   } catch (error: any) {
     console.error("FeatureDictionary list error:", error)
+    console.error("Error stack:", error.stack)
+    console.error("Error code:", error.code)
+    
+    // Daha detaylı hata mesajı
+    const errorMessage = error.message || "Kayıtlar getirilirken bir hata oluştu"
+    const errorDetails = {
+      message: errorMessage,
+      code: error.code,
+      meta: error.meta,
+    }
+    
     return NextResponse.json(
-      { error: error.message || "Kayıtlar getirilirken bir hata oluştu" },
+      { 
+        error: errorMessage,
+        details: process.env.NODE_ENV === "development" ? errorDetails : undefined
+      },
       { status: 500 }
     )
   }

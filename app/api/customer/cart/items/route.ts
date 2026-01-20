@@ -36,6 +36,62 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Ürün bulunamadı" }, { status: 404 })
     }
 
+    // Lokasyon bazlı segment kontrolü (customer rolü için)
+    if (locationId && session.user.role === "customer") {
+      // Seçilen lokasyonun segment'lerini kontrol et
+      const location = await prisma.customer.findUnique({
+        where: { id: locationId },
+        include: {
+          customerSegments: {
+            select: {
+              segmentId: true,
+            },
+          },
+        },
+      })
+
+      if (location) {
+        const locationSegmentIds = new Set(
+          location.customerSegments.map((cs) => cs.segmentId)
+        )
+
+        // Ürünün segment'lerini kontrol et
+        const productSegments = await prisma.productSegment.findMany({
+          where: {
+            productId: productId,
+            seasonId: session.seasonId,
+          },
+          select: {
+            segmentId: true,
+          },
+        })
+
+        const productSegmentIds = new Set(productSegments.map((ps) => ps.segmentId))
+
+        // Eğer ürünün segment'i varsa ve lokasyonun segment'i yoksa veya eşleşme yoksa hata döndür
+        if (productSegmentIds.size > 0) {
+          const hasMatchingSegment = Array.from(locationSegmentIds).some((id) =>
+            productSegmentIds.has(id)
+          )
+
+          if (!hasMatchingSegment) {
+            return NextResponse.json(
+              {
+                error:
+                  "Seçilen lokasyonun bu ürüne erişim yetkisi yok. Ürün segment'leri ile lokasyon segment'leri eşleşmiyor.",
+              },
+              { status: 403 }
+            )
+          }
+        }
+      } else {
+        return NextResponse.json(
+          { error: "Seçilen lokasyon bulunamadı" },
+          { status: 404 }
+        )
+      }
+    }
+
     // Kendin Yarat (userAssortment) için minimum asorti kontrolü
     if (userAssortmentId) {
       const userAssortment = await prisma.userAssortment.findUnique({

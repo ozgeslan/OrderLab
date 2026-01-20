@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Image from "next/image"
-import { Heart, ShoppingCart, AlertCircle, Sparkles } from "lucide-react"
+import { Heart, ShoppingCart, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useSession } from "next-auth/react"
 import AddToCartModal from "./add-to-cart-modal"
@@ -77,6 +77,49 @@ export default function ProductCard({
     window.open(`/customer/product/${encodeURIComponent(product.code)}`, '_blank')
   }
 
+  // Icon mapping logic - Email kurallarına göre
+  const getProductBadges = () => {
+    const badges: Array<{ icon: string; alt: string }> = []
+
+    // 1. CarbonPlate: "Yes" ise Icon2 (KARBON PLAKA)
+    if (product.carbonPlate?.trim().toUpperCase() === "YES") {
+      badges.push({
+        icon: "/icons/product-badges/icon2-karbon-plaka.png",
+        alt: "Karbon Plaka",
+      })
+    }
+
+    // 2. Waterproof: "WP" ise Icon1 (LANSMAN), "GTX" ise Icon3 (WATERPROOF) + Icon5 (GORE-TEX)
+    const waterproofUpper = product.waterproofing?.trim().toUpperCase()
+    if (waterproofUpper === "WP") {
+      badges.push({
+        icon: "/icons/product-badges/icon1-lansman.png",
+        alt: "Lansman",
+      })
+    } else if (waterproofUpper === "GTX") {
+      badges.push({
+        icon: "/icons/product-badges/icon3-waterproof.png",
+        alt: "Waterproof",
+      })
+      badges.push({
+        icon: "/icons/product-badges/icon5-goretex.png",
+        alt: "GORE-TEX",
+      })
+    }
+
+    // 3. Marketing Level: "X" ise Icon4 (thumbs-up with stars)
+    if (product.marketingLevel === "X") {
+      badges.push({
+        icon: "/icons/product-badges/icon4-marketing-x.png",
+        alt: "Marketing Level X",
+      })
+    }
+
+    return badges
+  }
+
+  const productBadges = getProductBadges()
+
   return (
     <>
       <div
@@ -101,16 +144,34 @@ export default function ProductCard({
             </div>
           )}
 
-          {/* İkonlar - Üst Sağ */}
-          <div className="absolute top-2 right-2 flex gap-2 z-10">
-            {/* Lansman İkonu */}
-            {product.marketingLevel === "X" && (
-              <div className="bg-yellow-500 text-white p-1.5 rounded-full">
-                <Sparkles className="w-4 h-4" />
-              </div>
-            )}
+          {/* Ürün Rozet İkonları - Üst Sağ (Email kurallarına göre) */}
+          {productBadges.length > 0 && (
+            <div className="absolute top-2 right-2 flex gap-2 z-10 flex-wrap max-w-[120px] justify-end">
+              {productBadges.map((badge, index) => (
+                <div
+                  key={index}
+                  className="w-10 h-10 rounded-full bg-white/90 backdrop-blur-sm shadow-md flex items-center justify-center overflow-hidden"
+                  title={badge.alt}
+                >
+                  <Image
+                    src={badge.icon}
+                    alt={badge.alt}
+                    width={32}
+                    height={32}
+                    className="object-contain"
+                    onError={(e) => {
+                      // Icon yüklenemezse fallback göster
+                      const target = e.target as HTMLImageElement
+                      target.style.display = "none"
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
 
-            {/* Favori İkonu */}
+          {/* Favori İkonu - Üst Sol */}
+          <div className="absolute top-2 left-2 z-10">
             <button
               onClick={handleFavoriteClick}
               className={`p-1.5 rounded-full transition-colors ${
@@ -121,21 +182,6 @@ export default function ProductCard({
             >
               <Heart className={`w-4 h-4 ${isFavorite ? "fill-current" : ""}`} />
             </button>
-          </div>
-
-          {/* Özellik İkonları - Alt Sol */}
-          <div className="absolute bottom-2 left-2 flex gap-2">
-            {product.carbonPlate && (
-              <div className="bg-black bg-opacity-50 text-white px-2 py-1 rounded text-xs">
-                Carbon Plate
-              </div>
-            )}
-            {product.waterproofing && (
-              <div className="bg-blue-600 bg-opacity-50 text-white px-2 py-1 rounded text-xs">
-                Waterproof
-              </div>
-            )}
-            {/* Gore-Tex için özel kontrol gerekebilir */}
           </div>
 
           {/* Sepet Durumu Göstergesi */}

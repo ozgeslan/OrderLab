@@ -4,7 +4,8 @@ import { useState, useEffect } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { CardContent } from "@/components/ui/card"
-import { Calendar } from "lucide-react"
+import { Calendar, LogOut } from "lucide-react"
+import { signOut } from "next-auth/react"
 
 interface Season {
   id: string
@@ -80,6 +81,18 @@ export default function SeasonSelectModal({
     }
   }
 
+  const handleLogout = async () => {
+    try {
+      await signOut({ redirect: false, callbackUrl: "/login" })
+      // Session'ı tamamen temizlemek için window.location kullan
+      window.location.href = "/login"
+    } catch (error) {
+      console.error("Logout hatası:", error)
+      // Hata durumunda da login sayfasına yönlendir
+      window.location.href = "/login"
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={() => {}}>
       <DialogContent className="sm:max-w-[560px] max-w-[560px] p-0 overflow-visible" onInteractOutside={(e) => e.preventDefault()}>
@@ -120,13 +133,23 @@ export default function SeasonSelectModal({
             </select>
           </div>
           
-          <div className="w-full pt-4 border-t bg-white z-20 relative mt-auto">
+          <div className="w-full pt-4 border-t bg-white z-20 relative mt-auto space-y-2">
             <Button
               onClick={handleConfirm}
               disabled={!selectedSeasonId || loading}
               className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold px-6 py-2.5 shadow-md hover:shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? "Yükleniyor..." : "Devam Et"}
+            </Button>
+            
+            {/* Logout Butonu */}
+            <Button
+              onClick={handleLogout}
+              variant="outline"
+              className="w-full text-red-600 hover:text-red-700 hover:border-red-300 border-red-200"
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              Çıkış Yap
             </Button>
           </div>
         </CardContent>

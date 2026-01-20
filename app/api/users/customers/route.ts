@@ -4,42 +4,16 @@ import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 
 // Mock data - Nebim entegrasyonu sonra eklenecek
-const MOCK_CUSTOMERS = [
-  {
-    mainCustomerCode: "120.1.34.01.0312",
-    mainCustomerName: "CEVDET NADİ ÖZGEHAN",
-    locationCode: null,
-    locationName: "Ana Cari",
-    customerCategory: null,
-  },
-  {
-    mainCustomerCode: "120.1.34.01.0312",
-    mainCustomerName: "CEVDET NADİ ÖZGEHAN",
-    locationCode: "C001",
-    locationName: "SEVKİYAT",
-    customerCategory: null,
-  },
-  {
-    mainCustomerCode: "12 1 34 1 0193",
-    mainCustomerName: "KAAN DARNEL",
-    locationCode: null,
-    locationName: "Ana Cari",
-    customerCategory: null,
-  },
-  {
-    mainCustomerCode: "120 01 01 0001",
-    mainCustomerName: "YASİN KAVŞAK",
-    locationCode: null,
-    locationName: "Ana Cari",
-    customerCategory: null,
-  },
-  {
-    mainCustomerCode: "120 01 01 0840",
-    mainCustomerName: "PUSULA NAKLİYAT AMBARI İŞLETMECİLİĞİ LTD.ŞTİ",
-    locationCode: null,
-    locationName: "Ana Cari",
-    customerCategory: null,
-  },
+// Buraya eklemek istediğiniz mock verileri ekleyin
+const MOCK_CUSTOMERS: Array<{
+  mainCustomerCode: string
+  mainCustomerName: string
+  locationCode: string | null
+  locationName: string | null
+  customerCategory: string | null
+}> = [
+  // Örnek format:
+  // { mainCustomerCode: "CARI001", mainCustomerName: "Örnek Cari Adı", locationCode: null, locationName: "Ana Cari", customerCategory: null },
 ]
 
 export async function POST(request: NextRequest) {

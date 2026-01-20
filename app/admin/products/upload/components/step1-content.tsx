@@ -44,9 +44,16 @@ export default function Step1Content({ onComplete }: Step1ContentProps) {
       if (response.ok) {
         const data = await response.json()
         setSavedRecords(data)
+      } else {
+        const errorData = await response.json().catch(() => ({}))
+        console.error("API hatası:", errorData)
+        // Hata durumunda boş array set et, böylece UI çökmez
+        setSavedRecords([])
       }
     } catch (error) {
       console.error("Kayıtlar yüklenirken hata:", error)
+      // Hata durumunda boş array set et, böylece UI çökmez
+      setSavedRecords([])
     } finally {
       setLoadingRecords(false)
     }

@@ -79,6 +79,10 @@ export default function Step2Content({ prerequisites }: Step2ContentProps) {
   // Column filters - using MultiSelect (dropdown) filters
   const [columnFilters, setColumnFilters] = useState<Record<string, string[]>>({})
   
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(50)
+  
   // Helper function to get unique values for a column
   const getUniqueValues = (key: string): string[] => {
     const values = new Set<string>()
@@ -91,37 +95,26 @@ export default function Step2Content({ prerequisites }: Step2ContentProps) {
     return Array.from(values).sort()
   }
 
-  useEffect(() => {
-    loadLastUploadedProducts()
-  }, [])
-
+  // Sayfa yüklendiğinde son yüklenen ürünleri yükle
   const loadLastUploadedProducts = async () => {
     try {
       const response = await fetch("/api/products/upload/step2/last-uploaded")
       if (response.ok) {
         const data = await response.json()
-        console.log("Son yüklenen ürünler API response:", data)
         if (data.savedProducts && data.savedProducts.length > 0) {
-          console.log(`${data.savedProducts.length} adet ürün bulundu, listeye ekleniyor...`)
           setSavedProducts(data.savedProducts)
           setShowSavedProducts(true)
-        } else {
-          console.log("Yüklenen ürün bulunamadı veya liste boş")
-          setSavedProducts([])
-          setShowSavedProducts(false)
         }
-      } else {
-        const errorData = await response.json().catch(() => ({}))
-        console.error("Son yüklenen ürünler API hatası:", response.status, errorData)
-        setSavedProducts([])
-        setShowSavedProducts(false)
       }
     } catch (error) {
       console.error("Son yüklenen ürünler yüklenirken hata:", error)
-      setSavedProducts([])
-      setShowSavedProducts(false)
     }
   }
+
+  // Sayfa yüklendiğinde son yüklenen ürünleri yükle
+  useEffect(() => {
+    loadLastUploadedProducts()
+  }, [])
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -406,14 +399,104 @@ export default function Step2Content({ prerequisites }: Step2ContentProps) {
         )}
 
         {/* Yüklenen Ürünler Listesi */}
-        {showSavedProducts && savedProducts.length > 0 && (
-          <div className="mt-6 w-full overflow-hidden">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold">Yüklenen Ürünler</h3>
-              <span className="text-sm text-green-600 font-medium">
-                Toplam: {savedProducts.length} adet
-              </span>
-            </div>
+        {showSavedProducts && savedProducts.length > 0 && (() => {
+          // Filtered products
+          const getFilteredProducts = () => {
+            return savedProducts.filter((product) => {
+            const matchesFilter = (key: string, value: any) => {
+              const filterValues = columnFilters[key]
+              if (!filterValues || filterValues.length === 0) return true
+              const strValue = (value || "-").toString()
+              return filterValues.includes(strValue)
+            }
+            
+            return (
+              matchesFilter("code", product.code) &&
+              matchesFilter("name", product.name) &&
+              matchesFilter("brand", product.brand) &&
+              matchesFilter("styleCode", product.styleCode) &&
+              matchesFilter("colorCode", product.colorCode) &&
+              matchesFilter("colorDescription", product.colorDescription) &&
+              matchesFilter("modelName", product.modelName) &&
+              matchesFilter("collectionName", product.collectionName) &&
+              matchesFilter("productGroup", product.productGroup) &&
+              matchesFilter("gender", product.gender) &&
+              matchesFilter("division", product.division) &&
+              matchesFilter("subCategory", product.subCategory) &&
+              matchesFilter("productTypeL1", product.productTypeL1) &&
+              matchesFilter("productTypeL2", product.productTypeL2) &&
+              matchesFilter("productTypeL3", product.productTypeL3) &&
+              matchesFilter("fitType", product.fitType) &&
+              matchesFilter("sub1", product.sub1) &&
+              matchesFilter("sub2", product.sub2) &&
+              matchesFilter("waterproofing", product.waterproofing) &&
+              matchesFilter("heelHeight", product.heelHeight) &&
+              matchesFilter("carbonPlate", product.carbonPlate) &&
+              matchesFilter("pronationType", product.pronationType) &&
+              matchesFilter("cushioning", product.cushioning) &&
+              matchesFilter("pace", product.pace) &&
+              matchesFilter("distance", product.distance) &&
+              matchesFilter("surface", product.surface) &&
+              matchesFilter("runner", product.runner) &&
+              matchesFilter("wtw", product.wtw) &&
+              matchesFilter("drop", product.drop) &&
+              matchesFilter("recommendedAssortment", product.recommendedAssortment) &&
+              matchesFilter("segment", product.segment) &&
+              matchesFilter("range", product.range) &&
+              matchesFilter("psfDoviz", product.psfDoviz) &&
+              matchesFilter("psfTry", product.psfTry) &&
+              matchesFilter("marketingLevel", product.marketingLevel) &&
+              matchesFilter("status", product.status)
+            )
+          })
+          }
+
+          const filteredProducts = getFilteredProducts()
+
+          // Pagination calculations
+          const totalPages = Math.ceil(filteredProducts.length / itemsPerPage)
+          const startIndex = (currentPage - 1) * itemsPerPage
+          const endIndex = startIndex + itemsPerPage
+          const paginatedProducts = filteredProducts.slice(startIndex, endIndex)
+
+          // Reset to page 1 when filters change
+          if (currentPage > totalPages && totalPages > 0) {
+            setCurrentPage(1)
+          }
+
+          return (
+            <div className="mt-6 w-full overflow-hidden">
+              <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <h3 className="text-lg font-semibold">Yüklenen Ürünler</h3>
+                <div className="flex items-center gap-4 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-gray-600">Sayfa başına:</span>
+                    <select
+                      value={itemsPerPage}
+                      onChange={(e) => {
+                        setItemsPerPage(Number(e.target.value))
+                        setCurrentPage(1)
+                      }}
+                      className="px-2 py-1 border rounded text-sm"
+                    >
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                      <option value={200}>200</option>
+                    </select>
+                  </div>
+                  <div className="text-sm text-gray-700 bg-green-50 px-3 py-1.5 rounded-md border border-green-200">
+                    <span className="font-semibold text-green-700">
+                      Toplam: {filteredProducts.length.toLocaleString('tr-TR')} adet
+                    </span>
+                    {filteredProducts.length !== savedProducts.length && (
+                      <span className="text-gray-500 ml-2">
+                        (Filtrelenmiş: {savedProducts.length.toLocaleString('tr-TR')} adet)
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
             <div 
               className="w-full border rounded-md max-h-96 overflow-auto"
               style={{ 
@@ -793,60 +876,12 @@ export default function Step2Content({ prerequisites }: Step2ContentProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {savedProducts
-                    .filter((product) => {
-                      const matchesFilter = (key: string, value: any) => {
-                        const filterValues = columnFilters[key]
-                        if (!filterValues || filterValues.length === 0) return true
-                        const strValue = (value || "-").toString()
-                        return filterValues.includes(strValue)
-                      }
-                      
-                      return (
-                        matchesFilter("code", product.code) &&
-                        matchesFilter("name", product.name) &&
-                        matchesFilter("brand", product.brand) &&
-                        matchesFilter("styleCode", product.styleCode) &&
-                        matchesFilter("colorCode", product.colorCode) &&
-                        matchesFilter("colorDescription", product.colorDescription) &&
-                        matchesFilter("modelName", product.modelName) &&
-                        matchesFilter("collectionName", product.collectionName) &&
-                        matchesFilter("productGroup", product.productGroup) &&
-                        matchesFilter("gender", product.gender) &&
-                        matchesFilter("division", product.division) &&
-                        matchesFilter("subCategory", product.subCategory) &&
-                        matchesFilter("productTypeL1", product.productTypeL1) &&
-                        matchesFilter("productTypeL2", product.productTypeL2) &&
-                        matchesFilter("productTypeL3", product.productTypeL3) &&
-                        matchesFilter("fitType", product.fitType) &&
-                        matchesFilter("sub1", product.sub1) &&
-                        matchesFilter("sub2", product.sub2) &&
-                        matchesFilter("waterproofing", product.waterproofing) &&
-                        matchesFilter("heelHeight", product.heelHeight) &&
-                        matchesFilter("carbonPlate", product.carbonPlate) &&
-                        matchesFilter("pronationType", product.pronationType) &&
-                        matchesFilter("cushioning", product.cushioning) &&
-                        matchesFilter("pace", product.pace) &&
-                        matchesFilter("distance", product.distance) &&
-                        matchesFilter("surface", product.surface) &&
-                        matchesFilter("runner", product.runner) &&
-                        matchesFilter("wtw", product.wtw) &&
-                        matchesFilter("drop", product.drop) &&
-                        matchesFilter("recommendedAssortment", product.recommendedAssortment) &&
-                        matchesFilter("segment", product.segment) &&
-                        matchesFilter("range", product.range) &&
-                        matchesFilter("psfDoviz", product.psfDoviz) &&
-                        matchesFilter("psfTry", product.psfTry) &&
-                        matchesFilter("marketingLevel", product.marketingLevel) &&
-                        matchesFilter("status", product.status)
-                      )
-                    })
-                    .map((product, index) => (
+                  {paginatedProducts.map((product, index) => (
                     <tr
-                      key={index}
+                      key={`${product.code}-${index}`}
                       className="border-b hover:bg-gray-50"
                     >
-                      <td className="p-2">{index + 1}</td>
+                      <td className="p-2">{startIndex + index + 1}</td>
                       <td className="p-2 font-medium whitespace-nowrap">{product.code}</td>
                       <td className="p-2">
                         <img
@@ -854,7 +889,7 @@ export default function Step2Content({ prerequisites }: Step2ContentProps) {
                           alt={product.code}
                           className="w-16 h-16 object-cover rounded"
                           onError={(e) => {
-                            ;(e.target as HTMLImageElement).src = "/logo.png"
+                            ;(e.target as HTMLImageElement).style.display = "none"
                           }}
                         />
                       </td>
@@ -898,8 +933,81 @@ export default function Step2Content({ prerequisites }: Step2ContentProps) {
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="text-sm text-gray-600">
+                  {startIndex + 1} - {Math.min(endIndex, filteredProducts.length)} arası, toplam {filteredProducts.length.toLocaleString('tr-TR')} kayıt
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(1)}
+                    disabled={currentPage === 1}
+                  >
+                    İlk
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Önceki
+                  </Button>
+                  
+                  {/* Page Numbers */}
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                      let pageNum: number
+                      if (totalPages <= 5) {
+                        pageNum = i + 1
+                      } else if (currentPage <= 3) {
+                        pageNum = i + 1
+                      } else if (currentPage >= totalPages - 2) {
+                        pageNum = totalPages - 4 + i
+                      } else {
+                        pageNum = currentPage - 2 + i
+                      }
+                      
+                      return (
+                        <Button
+                          key={pageNum}
+                          variant={currentPage === pageNum ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setCurrentPage(pageNum)}
+                          className="min-w-[2.5rem]"
+                        >
+                          {pageNum}
+                        </Button>
+                      )
+                    })}
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage === totalPages}
+                  >
+                    Sonraki
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(totalPages)}
+                    disabled={currentPage === totalPages}
+                  >
+                    Son
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+          )
+        })()}
       </CardContent>
     </Card>
   )

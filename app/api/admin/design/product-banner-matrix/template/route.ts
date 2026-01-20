@@ -12,8 +12,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // Aktif banner'ları getir
-    const banners = await prisma.banner.findMany({
+    // Aktif HomePageProductGroup'ları getir (Grup İsimlendirme ekranındaki gruplar)
+    const groups = await prisma.homePageProductGroup.findMany({
       where: { isActive: true },
       orderBy: { order: "asc" },
     })
@@ -28,24 +28,27 @@ export async function GET(request: NextRequest) {
       orderBy: { code: "asc" },
     })
 
-    // Excel verisi hazırla (başlık satırı olmadan)
+    // Excel başlıklarını hazırla: "Ürün Kodu" ve "Grup 1", "Grup 2", "Grup 3"
+    const headers = ["Ürün Kodu", ...groups.map((group, index) => `Grup ${index + 1}`)]
+
+    // Excel verisi hazırla
     const excelData: any[] = []
+
+    // Başlık satırını ekle
+    excelData.push(headers)
 
     // Örnek satırlar (opsiyonel)
     sampleProducts.forEach((product) => {
-      const row: any = { "Ürün Kodu": product.code }
-      banners.forEach((banner) => {
-        row[banner.name] = 0 // Varsayılan 0
+      const row: any[] = [product.code]
+      // Grupları sırayla "Grup 1", "Grup 2", "Grup 3" olarak adlandır
+      groups.forEach((group, index) => {
+        row.push(index === 0 ? 1 : 0) // İlk gruba örnek olarak 1, diğerlerine 0
       })
-      // İlk banner'a örnek olarak 1 ekle
-      if (banners.length > 0) {
-        row[banners[0].name] = 1
-      }
       excelData.push(row)
     })
 
-    // Excel workbook oluştur (başlık otomatik oluşacak)
-    const worksheet = XLSX.utils.json_to_sheet(excelData)
+    // Excel workbook oluştur
+    const worksheet = XLSX.utils.aoa_to_sheet(excelData)
     const workbook = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(workbook, worksheet, "Ürün-Banner")
 

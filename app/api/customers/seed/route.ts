@@ -2,45 +2,49 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 
 // Mock müşteri verileri
-const customers = [
-  { mainCustomerCode: '120 1 01 0915', mainCustomerName: '291 METREKARE REKLAM TEKSTİL SAN. VE TİC. LTD. ŞTİ.', locationCode: null, locationName: 'Ana Cari' },
-  { mainCustomerCode: '120 1 01 0915', mainCustomerName: '291 METREKARE REKLAM TEKSTİL SAN. VE TİC. LTD. ŞTİ.', locationCode: 'SQM001', locationName: 'ZORLU' },
-  { mainCustomerCode: '120 1 01 0879', mainCustomerName: '68 MUTLUSPOR SPOR MALZEMELERİ SANAYİ VE TİCARET LİMİTED ŞİRKETİ', locationCode: null, locationName: 'Ana Cari' },
-  { mainCustomerCode: '120 1 01 0879', mainCustomerName: '68 MUTLUSPOR SPOR MALZEMELERİ SANAYİ VE TİCARET LİMİTED ŞİRKETİ', locationCode: 'A001', locationName: 'SEVKİYAT' },
-  { mainCustomerCode: '120 1 01 0829', mainCustomerName: 'A.T.K.GÜVENLİK LTD.ŞTİ.', locationCode: null, locationName: 'Ana Cari' },
-  { mainCustomerCode: '120 1 01 0829', mainCustomerName: 'A.T.K.GÜVENLİK LTD.ŞTİ.', locationCode: 'A001', locationName: 'SEVKİYAT' },
-  { mainCustomerCode: '120 1 34 01 0189', mainCustomerName: 'ABDULHAKİM TIRAK', locationCode: null, locationName: 'Ana Cari' },
-  { mainCustomerCode: '120 1 34 01 0190', mainCustomerName: 'AMAZON TURKEY PERAKENDE HİZMETLERİ LİMİTED ŞİRKETİ', locationCode: 'AMZ001', locationName: 'AMAZON' },
-  { mainCustomerCode: '120 1 34 01 0190', mainCustomerName: 'AMAZON TURKEY PERAKENDE HİZMETLERİ LİMİTED ŞİRKETİ', locationCode: 'AMZ002', locationName: 'XXXX' },
-  { mainCustomerCode: '120 1 34 01 0191', mainCustomerName: 'ARÇELİK ANONİM ŞİRKETİ', locationCode: 'ATL001', locationName: 'SEVKİYAT' },
-  { mainCustomerCode: '120 1 34 01 0191', mainCustomerName: 'ARÇELİK ANONİM ŞİRKETİ', locationCode: 'ATUAYT', locationName: 'SEVKİYAT' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM019', locationName: 'ADANA' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM017', locationName: 'AKASYA' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM003', locationName: 'AKBATI' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM005', locationName: 'ANKAMALL' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM014', locationName: 'ANKARA CEPA' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM013', locationName: 'ANKARA PANORA' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM012', locationName: 'AQUA' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM004', locationName: 'BORNOVA' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM016', locationName: 'CAPACITY' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM008', locationName: 'CEVAHİR' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM006', locationName: 'İNTERNET' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM018', locationName: 'İSTİNYE' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM001', locationName: 'KANYON' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM009', locationName: 'MARMARA FORUM' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM011', locationName: 'NAUTILUS' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM015', locationName: 'PALLADIUM' },
-  { mainCustomerCode: '120 1 34 01 0192', mainCustomerName: 'AY MARKA MAĞAZACILIK A.Ş.', locationCode: 'AYM007', locationName: 'ŞAŞKINBAKKAL' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB001', locationName: 'DUMMY 1' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB002', locationName: 'DUMMY 2' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB003', locationName: 'DUMMY 3' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB004', locationName: 'DUMMY 4' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB005', locationName: 'DUMMY 5' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB006', locationName: 'NO:1 ANKARA DEPO' },
-  { mainCustomerCode: '120 1 34 01 0193', mainCustomerName: 'AYAKKABI DÜNYASI KUNDURA SANAYİ VE TİCARET ANONİM ŞİRKETİ', locationCode: 'AKB007', locationName: 'NO1 İNTERNET' },
-  { mainCustomerCode: '120 1 34 01 0194', mainCustomerName: 'AHMET KELEŞ ORT.', locationCode: null, locationName: 'Ana Cari' },
-  { mainCustomerCode: '120 1 34 01 0195', mainCustomerName: 'ASENA SARIBATUR', locationCode: null, locationName: 'Ana Cari' },
-  { mainCustomerCode: '120 1 34 01 0196', mainCustomerName: 'AYBERK ÖZVEREN', locationCode: null, locationName: 'Ana Cari' },
+const customers: Array<{
+  mainCustomerCode: string
+  mainCustomerName: string
+  locationCode: string | null
+  locationName: string | null
+  customerCategory?: string | null
+  paymentMethod?: string | null
+  paymentTerms?: string | null
+}> = [
+  { mainCustomerCode: '120 1 01 01 0915', mainCustomerName: '291 METREKARE REKLAM TEKSTİL SAN. VE TİC. LTD. ŞTİ.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '90 gün' },
+  { mainCustomerCode: '120 1 01 01 0915', mainCustomerName: '291 METREKARE REKLAM TEKSTİL SAN. VE TİC. LTD. ŞTİ.', locationCode: 'SQM001', locationName: 'ZORLU', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0879', mainCustomerName: '68 MUTLUSPOR SPOR MALZEMELERİ SANAYİ VE TİCARET LİMİTED ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '60 gün' },
+  { mainCustomerCode: '120 1 01 01 0879', mainCustomerName: '68 MUTLUSPOR SPOR MALZEMELERİ SANAYİ VE TİCARET LİMİTED ŞİRKETİ', locationCode: 'M00', locationName: 'SEVKİYAT', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '45 gün' },
+  { mainCustomerCode: '120 1 01 01 0847', mainCustomerName: 'A.T.K.GÜVENLİK LTD.ŞTİ.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0966', mainCustomerName: 'A.T.Ü.TURİZM İŞLETMECİLİĞİ ANONİM ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0829', mainCustomerName: 'ABDULHAKİM TIRAK', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '30 gün' },
+  { mainCustomerCode: '120 1 01 01 0829', mainCustomerName: 'ABDULHAKİM TIRAK', locationCode: 'A001', locationName: 'SEVKİYAT', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 07 01 0722', mainCustomerName: 'ABDULLAH AKAR (AKAR SPOR)', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '120 gün' },
+  { mainCustomerCode: '120 1 07 01 0722', mainCustomerName: 'ABDULLAH AKAR (AKAR SPOR)', locationCode: 'A001', locationName: 'SEVKİYAT', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '90 gün' },
+  { mainCustomerCode: '120 1 01 01 0977', mainCustomerName: 'ABDURRAHİM ÇAYLAR', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 34 01 0017', mainCustomerName: 'ACIBADEM POLİKLİNİKLERİ A.Ş. - ACIBADEM SPORTS', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0963', mainCustomerName: 'ACSİGHT İŞ ÇÖZÜMLERİ ARAŞTIRMA VE DANIŞMANLIK A.Ş.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '45 gün' },
+  { mainCustomerCode: '120 1 01 01 0945', mainCustomerName: 'AFC GİYİM SANAYİ VE TİCARET LİMİTED ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 34 01 0018', mainCustomerName: 'AĞAOĞLU TURİZM VE İNŞAAT A.Ş.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0872', mainCustomerName: 'AHMET ÇALIŞIR - BATI SOĞUTMA SİSTEMLERİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '30 gün' },
+  { mainCustomerCode: '120 1 01 01 0878', mainCustomerName: 'AHMET KELEŞ ORT.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0951', mainCustomerName: 'AHMET ŞÜKRÜ KANARYA', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 34 01 0123', mainCustomerName: 'AHMET YUSUF ERGÜL', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '90 gün' },
+  { mainCustomerCode: '120 1 01 01 0910', mainCustomerName: 'AKBAK SAĞLIK HİZMETLERİ İNŞAAT SANAYİ VE TİCARET ANONİM ŞİRK', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 34 01 1915', mainCustomerName: 'Akbank T.A.Ş', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '60 gün' },
+  { mainCustomerCode: '120 1 01 01 0903', mainCustomerName: 'AKTAŞ İLETİŞİM', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '45 gün' },
+  { mainCustomerCode: '120 1 34 01 0720', mainCustomerName: 'ALTAY DAY.TÜK.MAL.İNŞ.SPOR MALZ.OTO VE TEKS.SAN.TİC.LTD.ŞTİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120.1.34.01.0462', mainCustomerName: 'AMAZON TURKEY PERAKENDE HİZMETLERİ LİMİTED ŞİRKETİ', locationCode: 'AMZ001', locationName: 'AMAZON', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120.1.34.01.0462', mainCustomerName: 'AMAZON TURKEY PERAKENDE HİZMETLERİ LİMİTED ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '30 gün' },
+  { mainCustomerCode: '120.1.34.01.0462', mainCustomerName: 'AMAZON TURKEY PERAKENDE HİZMETLERİ LİMİTED ŞİRKETİ', locationCode: 'AMZ002', locationName: 'XXXX', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0880', mainCustomerName: 'ARÇELİK ANONİM ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '120 gün' },
+  { mainCustomerCode: '120 1 01 01 0880', mainCustomerName: 'ARÇELİK ANONİM ŞİRKETİ', locationCode: 'A001', locationName: 'SEVKİYAT', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '90 gün' },
+  { mainCustomerCode: '120 1 07 01 0721', mainCustomerName: 'AREM TASARIM TEKS.ORG.SAN.VE TİC.LTD.ŞTİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 1018', mainCustomerName: 'ARENA BİNA ELEKTRONİK SİSTEMLERİ TEKNOLOJİ SAN.TİC.LTD.ŞTİ.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0925', mainCustomerName: 'ARMEDA MÜHENDİSLİK ELEKTRİK İNŞAAT SANAYİ VE TİCARET LİMİTED ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '45 gün' },
+  { mainCustomerCode: '120 01 34 0363', mainCustomerName: 'ASENA SARIBATUR', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Nakit', paymentTerms: null },
+  { mainCustomerCode: '120 02 01 0001', mainCustomerName: 'ASICS EUROPE B.V.', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: null },
+  { mainCustomerCode: '120 1 01 01 0863', mainCustomerName: 'ASİLKAR HIZLI KARGO TAŞIMACILIK TİCARET ANONİM ŞİRKETİ', locationCode: null, locationName: 'Ana Cari', customerCategory: null, paymentMethod: 'Çek', paymentTerms: '30 gün' },
 ]
 
 export async function POST() {
@@ -52,36 +56,58 @@ export async function POST() {
 
     for (const customer of customers) {
       try {
-        const locationCode = customer.locationCode || null
+        // locationCode null ise boş string kullan (PostgreSQL unique constraint için)
+        const locationCode = customer.locationCode || ""
 
-        await prisma.customer.upsert({
+        // Önce kaydın var olup olmadığını kontrol et
+        const existing = await prisma.customer.findUnique({
           where: {
             mainCustomerCode_locationCode: {
               mainCustomerCode: customer.mainCustomerCode,
               locationCode: locationCode
             }
-          },
-          update: {
-            mainCustomerName: customer.mainCustomerName,
-            locationName: customer.locationName || null
-          },
-          create: {
-            mainCustomerCode: customer.mainCustomerCode,
-            mainCustomerName: customer.mainCustomerName,
-            locationCode: locationCode,
-            locationName: customer.locationName || null
           }
         })
 
-        created++
-      } catch (error: unknown) {
-        const err = error as { code?: string; message?: string }
-        if (err.code === 'P2002') {
+        if (existing) {
+          // Kayıt varsa güncelle
+          await prisma.customer.update({
+            where: {
+              mainCustomerCode_locationCode: {
+                mainCustomerCode: customer.mainCustomerCode,
+                locationCode: locationCode
+              }
+            },
+            data: {
+              mainCustomerName: customer.mainCustomerName,
+              locationName: customer.locationName || null,
+              customerCategory: customer.customerCategory || null,
+              paymentMethod: customer.paymentMethod || null,
+              paymentTerms: customer.paymentTerms || null
+            }
+          })
           updated++
         } else {
-          errors++
-          errorDetails.push(`${customer.mainCustomerName}: ${err.message || 'Bilinmeyen hata'}`)
+          // Kayıt yoksa oluştur
+          await prisma.customer.create({
+            data: {
+              mainCustomerCode: customer.mainCustomerCode,
+              mainCustomerName: customer.mainCustomerName,
+              locationCode: locationCode,
+              locationName: customer.locationName || null,
+              customerCategory: customer.customerCategory || null,
+              paymentMethod: customer.paymentMethod || null,
+              paymentTerms: customer.paymentTerms || null
+            }
+          })
+          created++
         }
+      } catch (error: unknown) {
+        const err = error as { code?: string; message?: string }
+        errors++
+        const errorMsg = `${customer.mainCustomerCode} - ${customer.mainCustomerName} (${customer.locationCode || 'Ana Cari'}): ${err.code || 'HATA'} - ${err.message || 'Bilinmeyen hata'}`
+        errorDetails.push(errorMsg)
+        console.error('Cari ekleme hatası:', errorMsg)
       }
     }
 
@@ -94,7 +120,10 @@ export async function POST() {
         updated,
         errors
       },
-      errorDetails: errors > 0 ? errorDetails : undefined
+      errorDetails: errors > 0 ? errorDetails : undefined,
+      summary: errors > 0 
+        ? `${errors} kayıt için hata oluştu. Detaylar için errorDetails'e bakın.`
+        : 'Tüm kayıtlar başarıyla işlendi.'
     })
   } catch (error) {
     console.error('Customer seed error:', error)

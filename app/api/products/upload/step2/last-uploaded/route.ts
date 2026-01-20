@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Sezon seçilmemiş" }, { status: 400 })
     }
 
-    // Seçili sezona ait son 100 ürünü getir (segment, range, price bilgileriyle birlikte)
+    // Seçili sezona ait tüm ürünleri getir (segment, range, price bilgileriyle birlikte)
     const recentProducts = await prisma.product.findMany({
       where: {
         seasonId: seasonId,
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       orderBy: {
         updatedAt: "desc",
       },
-      take: 100,
+      // Limit kaldırıldı - tüm ürünleri getir
       include: {
         productSegments: {
           where: { seasonId },

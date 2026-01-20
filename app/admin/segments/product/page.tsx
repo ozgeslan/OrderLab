@@ -96,8 +96,16 @@ export default function ProductSegmentsPage() {
             const dateB = new Date(b.createdAt).getTime()
             return dateB - dateA // Descending order (en yeni önce)
           })
-          setSeasonId(sortedSeasons[0].id)
-          console.log("Ürün Segment Ekranı - Sezon ID:", sortedSeasons[0].id, "Sezon Adı:", sortedSeasons[0].name)
+          const newSeasonId = sortedSeasons[0].id
+          setSeasonId(newSeasonId)
+          console.log("Ürün Segment Ekranı - Sezon ID:", newSeasonId, "Sezon Adı:", sortedSeasons[0].name)
+          // SeasonId set edildikten sonra ürünleri yükle
+          if (newSeasonId) {
+            // Kısa bir gecikme ile loadProducts'ı çağır (state güncellemesi için)
+            setTimeout(() => {
+              loadProducts()
+            }, 100)
+          }
         }
       }
     } catch (error) {
@@ -805,7 +813,7 @@ export default function ProductSegmentsPage() {
                               alt={product.code}
                               className="w-16 h-16 object-cover rounded"
                               onError={(e) => {
-                                ;(e.target as HTMLImageElement).src = "/logo.png"
+                                ;(e.target as HTMLImageElement).style.display = "none"
                               }}
                             />
                           </td>

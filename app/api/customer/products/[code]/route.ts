@@ -76,10 +76,10 @@ export async function GET(
         },
       })
 
-      const userSegmentNames = new Set<string>()
+      const userSegmentIds = new Set<string>()
       userCustomers.forEach((uc) => {
         uc.customer.customerSegments.forEach((cs) => {
-          userSegmentNames.add(cs.segment.name)
+          userSegmentIds.add(cs.segmentId)
         })
       })
 
@@ -88,17 +88,17 @@ export async function GET(
           productId: product.id,
           seasonId: session.seasonId,
         },
-        include: {
-          segment: true,
+        select: {
+          segmentId: true,
         },
       })
 
-      const productSegmentNames = productSegments.map((ps) => ps.segment.name)
-      const hasMatchingSegment = productSegmentNames.some((segmentName) =>
-        userSegmentNames.has(segmentName)
+      const productSegmentIds = productSegments.map((ps) => ps.segmentId)
+      const hasMatchingSegment = productSegmentIds.some((segmentId) =>
+        userSegmentIds.has(segmentId)
       )
 
-      if (!hasMatchingSegment && productSegmentNames.length > 0) {
+      if (!hasMatchingSegment && productSegmentIds.length > 0) {
         return NextResponse.json({ error: "Bu ürüne erişim yetkiniz yok" }, { status: 403 })
       }
     }

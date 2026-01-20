@@ -141,11 +141,9 @@ export async function GET(request: NextRequest) {
                   },
                 },
                 productSegments: {
-                  where: session.user.role === "admin"
-                    ? undefined
-                    : {
-                        seasonId: session.seasonId,
-                      },
+                  where: {
+                    seasonId: session.seasonId,
+                  },
                   include: {
                     segment: true,
                   },
@@ -186,24 +184,56 @@ export async function GET(request: NextRequest) {
             },
           })
 
-          // Kullanıcının yetkili olduğu segmentleri topla
-          const authorizedSegments = new Set<string>()
+          // Kullanıcının yetkili olduğu segment ID'lerini topla
+          const authorizedSegmentIds = new Set<string>()
           userCustomers.forEach((uc) => {
             uc.customer.customerSegments.forEach((cs) => {
-              authorizedSegments.add(cs.segment.name.toLowerCase())
+              authorizedSegmentIds.add(cs.segmentId)
             })
           })
 
-          // Ürünleri segment kontrolü ile filtrele
-          filteredProducts = filteredProducts.filter((product) => {
-            // Ürünün segmentleri
-            const productSegments = product.productSegments.map((ps) =>
-              ps.segment.name.toLowerCase()
-            )
-
-            // En az bir segment eşleşiyorsa ürünü göster
-            return productSegments.some((segment) => authorizedSegments.has(segment))
+          // Debug: Segment bilgilerini logla
+          console.log(`[by-group] User ID: ${session.user.id}, Season ID: ${session.seasonId}`)
+          console.log(`[by-group] Authorized Segment IDs:`, Array.from(authorizedSegmentIds))
+          console.log(`[by-group] User Customers Count: ${userCustomers.length}`)
+          userCustomers.forEach((uc) => {
+            console.log(`[by-group] Customer: ${uc.customer.mainCustomerCode} - ${uc.customer.mainCustomerName}, Segments:`, uc.customer.customerSegments.map((cs) => `${cs.segment.name} (${cs.segmentId})`))
           })
+
+          // Ürünleri segment kontrolü ile filtrele
+          if (authorizedSegmentIds.size > 0) {
+            const beforeFilterCount = filteredProducts.length
+            let productIndex = 0
+            filteredProducts = filteredProducts.filter((product) => {
+              // Ürünün segment ID'leri (productSegments zaten seasonId ile filtrelenmiş)
+              const productSegmentIds = product.productSegments.map((ps) => ps.segmentId)
+
+              // Eğer ürünün segment'i yoksa, ürünü göster (segment kontrolü yok)
+              if (productSegmentIds.length === 0) {
+                if (productIndex < 5) {
+                  console.log(`[by-group] Product: ${product.code}, No segments - showing`)
+                }
+                productIndex++
+                return true
+              }
+
+              // En az bir segment eşleşiyorsa ürünü göster
+              const hasMatch = productSegmentIds.some((segmentId) => authorizedSegmentIds.has(segmentId))
+              
+              // Debug: İlk birkaç ürün için log
+              if (productIndex < 5) {
+                console.log(`[by-group] Product: ${product.code}, Segment IDs:`, productSegmentIds, `Has Match: ${hasMatch}`)
+              }
+              productIndex++
+              
+              return hasMatch
+            })
+            console.log(`[by-group] Filtered products: ${beforeFilterCount} -> ${filteredProducts.length}`)
+          } else {
+            // Kullanıcının hiç segment'i yoksa, hiçbir ürünü gösterme
+            console.log(`[by-group] No authorized segments, filtering all products`)
+            filteredProducts = []
+          }
         }
 
         // Product Group ve Gender yetki kontrolü (customer rolü için)

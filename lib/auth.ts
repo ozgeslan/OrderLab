@@ -36,6 +36,23 @@ export const authOptions: NextAuthOptions = {
           return null
         }
 
+        // Eğer role "user" ise ve bayi paneli yetkisi varsa, role'ü "customer" olarak kabul et
+        let effectiveRole = user.role
+        if (user.role === "user") {
+          // Kullanıcının yetkili carileri var mı kontrol et
+          const userCustomers = await prisma.userCustomer.findFirst({
+            where: {
+              userId: user.id,
+              authorization: true,
+            },
+          })
+          
+          if (userCustomers) {
+            // Bayi paneli yetkisi varsa, role'ü "customer" olarak kabul et
+            effectiveRole = "customer"
+          }
+        }
+
         // Son giriş tarihini güncelle
         await prisma.user.update({
           where: { id: user.id },
@@ -56,7 +73,7 @@ export const authOptions: NextAuthOptions = {
           id: user.id,
           email: user.email,
           name: user.name,
-          role: user.role,
+          role: effectiveRole, // Güncellenmiş role'ü kullan
           isHeadOfficeStaff: user.isHeadOfficeStaff,
           productGroups: user.productGroups,
           genders: user.genders,

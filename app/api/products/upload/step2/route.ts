@@ -62,6 +62,8 @@ export async function POST(request: NextRequest) {
     const worksheet = workbook.Sheets[sheetName]
     const data = XLSX.utils.sheet_to_json(worksheet) as any[]
 
+    console.log(`[BATCH] Toplam ${data.length} satır işlenecek`)
+
     // Master data yükle
     const [
       featureDictionary,
@@ -76,44 +78,62 @@ export async function POST(request: NextRequest) {
     ])
 
     // Lookup maps
-    const featureMap = new Map<string, Set<string>>()
-    featureDictionary.forEach((fd) => {
-      if (!featureMap.has(fd.name)) {
-        featureMap.set(fd.name, new Set())
-      }
-      featureMap.get(fd.name)!.add(fd.attribute)
-    })
-
-    // Segment map - hem case-sensitive hem case-insensitive eşleştirme için
     const segmentMap = new Map<string, string>()
-    const segmentMapLower = new Map<string, string>() // Case-insensitive lookup için
+    const segmentMapLower = new Map<string, string>()
     segments.forEach((s) => {
       segmentMap.set(s.name, s.id)
-      segmentMapLower.set(s.name.toLowerCase().trim(), s.id) // Case-insensitive key
+      segmentMapLower.set(s.name.toLowerCase().trim(), s.id)
     })
-    
-    // Debug: Segment map'i logla
-    console.log("Segment Map:", Array.from(segmentMap.entries()))
-    console.log("Segment Map Lower:", Array.from(segmentMapLower.entries()))
 
     const rangeMap = new Map<string, string>()
     ranges.forEach((r) => rangeMap.set(r.name, r.id))
 
-    // Assortment map - hem case-sensitive hem case-insensitive eşleştirme için
     const assortmentMap = new Map<string, string>()
-    const assortmentMapLower = new Map<string, string>() // Case-insensitive lookup için
+    const assortmentMapLower = new Map<string, string>()
     assortments.forEach((a) => {
       assortmentMap.set(a.code, a.id)
-      assortmentMapLower.set(a.code.toLowerCase().trim(), a.id) // Case-insensitive key
+      assortmentMapLower.set(a.code.toLowerCase().trim(), a.id)
     })
-    console.log("[DEBUG] Assortment Map:", Array.from(assortmentMap.entries()))
-    console.log("[DEBUG] Assortment Map Lower:", Array.from(assortmentMapLower.entries()))
-    console.log("[DEBUG] Available assortment codes:", Array.from(assortmentMap.keys()))
 
     const errors: { row: number; message: string }[] = []
-    let savedCount = 0
     const savedProducts: any[] = []
 
+    // BATCH ARRAYS - Tüm verileri topla, sonra tek seferde kaydet
+    const productsToCreate: any[] = []
+    const productsToUpdate: Array<{ where: any; data: any }> = []
+    const productCodes: string[] = []
+    const pricesToUpsert: Array<{ productCode: string; currency: string; price: number }> = []
+    const segmentsToDelete: Set<string> = new Set() // Product code'lar
+    const segmentsToCreate: Array<{ productCode: string; segmentId: string }> = []
+    const rangesToUpsert: Array<{ productCode: string; rangeId: string }> = []
+    const assortmentsToCreate: Array<{ productCode: string; assortmentId: string }> = []
+
+    // Önce tüm ürün kodlarını topla
+    const productCodeSet = new Set<string>()
+    for (let i = 0; i < data.length; i++) {
+      const row = data[i]
+      const productCode = row["Product Code"] || row["productCode"] || row["ProductCode"]
+      if (productCode && productCode.toString().trim()) {
+        productCodeSet.add(productCode.toString().trim())
+      }
+    }
+
+    console.log(`[BATCH] ${productCodeSet.size} benzersiz ürün kodu bulundu`)
+
+    // Mevcut ürünleri toplu olarak getir
+    const existingProducts = await prisma.product.findMany({
+      where: {
+        code: { in: Array.from(productCodeSet) },
+        seasonId: seasonId
+      },
+      select: { id: true, code: true }
+    })
+    const existingProductMap = new Map<string, string>()
+    existingProducts.forEach(p => existingProductMap.set(p.code, p.id))
+
+    console.log(`[BATCH] ${existingProducts.length} mevcut ürün bulundu`)
+
+    // Verileri hazırla (batch için)
     for (let i = 0; i < data.length; i++) {
       const row = data[i]
       const productCode = row["Product Code"] || row["productCode"] || row["ProductCode"]
@@ -124,336 +144,361 @@ export async function POST(request: NextRequest) {
       }
 
       const trimmedCode = productCode.toString().trim()
+      const isExisting = existingProductMap.has(trimmedCode)
 
-      try {
-        // Product upsert - code + seasonId kombinasyonu unique
-        const product = await prisma.product.upsert({
+      // Product data hazırla
+      const productData = {
+        code: trimmedCode,
+        seasonId: seasonId,
+        brand: row["Brand"]?.toString().trim() || null,
+        styleCode: row["Style Code"]?.toString().trim() || null,
+        colorCode: row["Color Code"]?.toString().trim() || null,
+        colorDescription: row["Color Description"]?.toString().trim() || null,
+        name: row["Name"]?.toString().trim() || "",
+        modelName: row["Model Name"]?.toString().trim() || null,
+        collectionName: row["Collection Name"]?.toString().trim() || null,
+        description: row["Description"]?.toString().trim() || null,
+        productGroup: row["Product Group"]?.toString().trim() || null,
+        gender: row["Gender"]?.toString().trim() || null,
+        division: row["Division"]?.toString().trim() || null,
+        subCategory: row["Sub-Category"]?.toString().trim() || null,
+        productTypeL1: row["Product Type L1"]?.toString().trim() || null,
+        productTypeL2: row["Product Type L2"]?.toString().trim() || null,
+        productTypeL3: row["Product Type L3"]?.toString().trim() || null,
+        fitType: row["Fit Type"]?.toString().trim() || null,
+        sub1: row["SUB1"]?.toString().trim() || null,
+        sub2: row["SUB2"]?.toString().trim() || null,
+        waterproofing: row["Waterproofing"]?.toString().trim() || null,
+        heelHeight: row["Heel Height"]?.toString().trim() || null,
+        carbonPlate: row["Carbon Plate"]?.toString().trim() || null,
+        pronationType: row["Pronation Type"]?.toString().trim() || null,
+        cushioning: row["Cushioning"]?.toString().trim() || null,
+        pace: row["Pace"]?.toString().trim() || null,
+        distance: row["Distance"]?.toString().trim() || null,
+        surface: row["Surface"]?.toString().trim() || null,
+        runner: row["Runner"]?.toString().trim() || null,
+        wtw: row["WTW"]?.toString().trim() || null,
+        drop: row["DROP"]?.toString().trim() || null,
+        recommendedAssortment: row["Önerilen Asorti"]?.toString().trim() || null,
+        status: row["Statu"]?.toString().trim() === "1" ? "Aktif" : "Pasif",
+        marketingLevel: row["Marketing Level"]?.toString().trim().toUpperCase() === "X" ? "X" : null,
+        statusChangeReason: row["Statu"]?.toString().trim() === "0" ? row["Değişiklik Nedeni"]?.toString().trim() || null : null,
+        imageUrl: null,
+      }
+
+      if (isExisting) {
+        productsToUpdate.push({
           where: { 
-            code_seasonId: {
-              code: trimmedCode,
-              seasonId: seasonId
-            }
+            code_seasonId: { 
+              code: trimmedCode, 
+              seasonId 
+            } 
           },
-          update: {
-            brand: row["Brand"]?.toString().trim() || null,
-            styleCode: row["Style Code"]?.toString().trim() || null,
-            colorCode: row["Color Code"]?.toString().trim() || null,
-            colorDescription: row["Color Description"]?.toString().trim() || null,
-            name: row["Name"]?.toString().trim() || "",
-            modelName: row["Model Name"]?.toString().trim() || null,
-            collectionName: row["Collection Name"]?.toString().trim() || null,
-            description: row["Description"]?.toString().trim() || null,
-            productGroup: row["Product Group"]?.toString().trim() || null,
-            gender: row["Gender"]?.toString().trim() || null,
-            division: row["Division"]?.toString().trim() || null,
-            subCategory: row["Sub-Category"]?.toString().trim() || null,
-            productTypeL1: row["Product Type L1"]?.toString().trim() || null,
-            productTypeL2: row["Product Type L2"]?.toString().trim() || null,
-            productTypeL3: row["Product Type L3"]?.toString().trim() || null,
-            fitType: row["Fit Type"]?.toString().trim() || null,
-            sub1: row["SUB1"]?.toString().trim() || null,
-            sub2: row["SUB2"]?.toString().trim() || null,
-            waterproofing: row["Waterproofing"]?.toString().trim() || null,
-            heelHeight: row["Heel Height"]?.toString().trim() || null,
-            carbonPlate: row["Carbon Plate"]?.toString().trim() || null,
-            pronationType: row["Pronation Type"]?.toString().trim() || null,
-            cushioning: row["Cushioning"]?.toString().trim() || null,
-            pace: row["Pace"]?.toString().trim() || null,
-            distance: row["Distance"]?.toString().trim() || null,
-            surface: row["Surface"]?.toString().trim() || null,
-            runner: row["Runner"]?.toString().trim() || null,
-            wtw: row["WTW"]?.toString().trim() || null,
-            drop: row["DROP"]?.toString().trim() || null,
-            recommendedAssortment: row["Önerilen Asorti"]?.toString().trim() || null,
-            status: row["Statu"]?.toString().trim() === "1" ? "Aktif" : "Pasif",
-            marketingLevel: row["Marketing Level"]?.toString().trim().toUpperCase() === "X" ? "X" : null,
-            statusChangeReason: row["Statu"]?.toString().trim() === "0" ? row["Değişiklik Nedeni"]?.toString().trim() || null : null,
-            imageUrl: null, // Product code ile eşleşen görsel path - sonra eklenebilir
-            updatedAt: new Date(),
-          },
-          create: {
-            code: trimmedCode,
+          data: { ...productData, updatedAt: new Date() }
+        })
+      } else {
+        productsToCreate.push(productData)
+      }
+
+      productCodes.push(trimmedCode)
+
+      // PSF Döviz
+      const psfDoviz = row["PSF Döviz"] || row["psf döviz"] || row["PSF Doviz"]
+      if (psfDoviz) {
+        const parsed = parsePSFDoviz(psfDoviz.toString())
+        if (parsed) {
+          pricesToUpsert.push({
+            productCode: trimmedCode,
+            currency: parsed.currency,
+            price: parsed.price,
+          })
+        }
+      }
+
+      // PSF TRY
+      const psfTry = row["PSF TRY"] || row["psf try"] || row["PSF Try"]
+      if (psfTry) {
+        const tryValue = parseFloat(psfTry.toString())
+        if (!isNaN(tryValue) && tryValue >= 0) {
+          pricesToUpsert.push({
+            productCode: trimmedCode,
+            currency: "PSF TRY",
+            price: tryValue,
+          })
+        }
+      }
+
+      // Segment kayıtları
+      const segmentStr = row["Segment"] || row["segment"]
+      if (segmentStr) {
+        const segmentNames = segmentStr
+          .toString()
+          .split(",")
+          .map((s: string) => s.trim())
+          .filter((s: string) => s.length > 0)
+
+        segmentsToDelete.add(trimmedCode)
+        
+        for (const segmentName of segmentNames) {
+          const trimmedSegmentName = segmentName.trim()
+          let segmentId = segmentMap.get(trimmedSegmentName)
+          if (!segmentId) {
+            segmentId = segmentMapLower.get(trimmedSegmentName.toLowerCase())
+          }
+          if (segmentId) {
+            segmentsToCreate.push({
+              productCode: trimmedCode,
+              segmentId,
+            })
+          }
+        }
+      }
+
+      // Range kaydı
+      const rangeStr = row["Aralık"] || row["aralık"] || row["Range"]
+      if (rangeStr) {
+        const rangeName = rangeStr.toString().trim()
+        const rangeId = rangeMap.get(rangeName)
+        if (rangeId) {
+          rangesToUpsert.push({
+            productCode: trimmedCode,
+            rangeId,
+          })
+        }
+      }
+
+      // Assortment kaydı
+      const assortmentStr = row["Önerilen Asorti"] || 
+                            row["önerilen asorti"] || 
+                            row["ÖnerilenAsorti"] ||
+                            row["Recommended Assortment"] ||
+                            row["recommendedAssortment"] ||
+                            row["RecommendedAssortment"] ||
+                            row["Asorti"] ||
+                            row["asorti"]
+      if (assortmentStr) {
+        const assortmentCode = assortmentStr.toString().trim()
+        let assortmentId = assortmentMap.get(assortmentCode)
+        if (!assortmentId) {
+          assortmentId = assortmentMapLower.get(assortmentCode.toLowerCase())
+        }
+        if (assortmentId) {
+          assortmentsToCreate.push({
+            productCode: trimmedCode,
+            assortmentId,
+          })
+        }
+      }
+
+      savedProducts.push({
+        code: trimmedCode,
+        name: row["Name"]?.toString().trim() || trimmedCode,
+        brand: row["Brand"]?.toString().trim() || null,
+        styleCode: row["Style Code"]?.toString().trim() || null,
+        colorCode: row["Color Code"]?.toString().trim() || null,
+        colorDescription: row["Color Description"]?.toString().trim() || null,
+        modelName: row["Model Name"]?.toString().trim() || null,
+        collectionName: row["Collection Name"]?.toString().trim() || null,
+        productGroup: row["Product Group"]?.toString().trim() || null,
+        gender: row["Gender"]?.toString().trim() || null,
+        division: row["Division"]?.toString().trim() || null,
+        subCategory: row["Sub-Category"]?.toString().trim() || null,
+        productTypeL1: row["Product Type L1"]?.toString().trim() || null,
+        productTypeL2: row["Product Type L2"]?.toString().trim() || null,
+        productTypeL3: row["Product Type L3"]?.toString().trim() || null,
+        fitType: row["Fit Type"]?.toString().trim() || null,
+        sub1: row["SUB1"]?.toString().trim() || null,
+        sub2: row["SUB2"]?.toString().trim() || null,
+        waterproofing: row["Waterproofing"]?.toString().trim() || null,
+        heelHeight: row["Heel Height"]?.toString().trim() || null,
+        carbonPlate: row["Carbon Plate"]?.toString().trim() || null,
+        pronationType: row["Pronation Type"]?.toString().trim() || null,
+        cushioning: row["Cushioning"]?.toString().trim() || null,
+        pace: row["Pace"]?.toString().trim() || null,
+        distance: row["Distance"]?.toString().trim() || null,
+        surface: row["Surface"]?.toString().trim() || null,
+        runner: row["Runner"]?.toString().trim() || null,
+        wtw: row["WTW"]?.toString().trim() || null,
+        drop: row["DROP"]?.toString().trim() || null,
+        recommendedAssortment: row["Önerilen Asorti"]?.toString().trim() || null,
+        segment: row["Segment"]?.toString().trim() || null,
+        range: row["Aralık"]?.toString().trim() || null,
+        psfDoviz: row["PSF Döviz"]?.toString().trim() || null,
+        psfTry: row["PSF TRY"]?.toString().trim() || null,
+        marketingLevel: row["Marketing Level"]?.toString().trim() || null,
+        status: row["Statu"]?.toString().trim() || null,
+      })
+    }
+
+    console.log(`[BATCH] Hazırlanan veriler: ${productsToCreate.length} yeni, ${productsToUpdate.length} güncelleme, ${pricesToUpsert.length} fiyat`)
+
+    // BATCH OPERATIONS - Optimize edilmiş transaction
+    const startTime = Date.now()
+    
+    // 1. Products - CreateMany (yeni ürünler) - Tek seferde
+    if (productsToCreate.length > 0) {
+      console.log(`[BATCH] ${productsToCreate.length} yeni ürün oluşturuluyor...`)
+      await prisma.product.createMany({
+        data: productsToCreate,
+        skipDuplicates: true
+      })
+    }
+
+    // 2. Products - UpdateMany (mevcut ürünler) - Daha büyük batch size
+    if (productsToUpdate.length > 0) {
+      console.log(`[BATCH] ${productsToUpdate.length} ürün güncelleniyor...`)
+      const batchSize = 500 // Artırıldı: 100 -> 500
+      for (let i = 0; i < productsToUpdate.length; i += batchSize) {
+        const batch = productsToUpdate.slice(i, i + batchSize)
+        await Promise.all(
+          batch.map(update => prisma.product.update(update))
+        )
+      }
+    }
+
+    // 3. Product ID'leri al (fiyat ve ilişkiler için gerekli)
+    const allProducts = await prisma.product.findMany({
+      where: {
+        code: { in: productCodes },
+        seasonId: seasonId
+      },
+      select: { id: true, code: true }
+    })
+    const productIdMap = new Map<string, string>()
+    allProducts.forEach(p => productIdMap.set(p.code, p.id))
+
+    // 4. ProductPrices - Batch upsert (daha büyük batch)
+    if (pricesToUpsert.length > 0) {
+      console.log(`[BATCH] ${pricesToUpsert.length} fiyat kaydediliyor...`)
+      const batchSize = 500 // Artırıldı: 200 -> 500
+      for (let i = 0; i < pricesToUpsert.length; i += batchSize) {
+        const batch = pricesToUpsert.slice(i, i + batchSize)
+        await Promise.all(
+          batch.map(price => {
+            const productId = productIdMap.get(price.productCode)
+            if (!productId) return Promise.resolve()
+            
+            return prisma.productPrice.upsert({
+              where: {
+                productId_seasonId_currency: {
+                  productId,
+                  seasonId,
+                  currency: price.currency,
+                },
+              },
+              update: {
+                price: price.price,
+                updatedAt: new Date(),
+              },
+              create: {
+                productId,
+                seasonId,
+                currency: price.currency,
+                price: price.price,
+              },
+            })
+          })
+        )
+      }
+    }
+
+    // 5. ProductSegments - Önce sil, sonra ekle
+    if (segmentsToDelete.size > 0) {
+      const segmentsToDeleteProductIds = Array.from(segmentsToDelete)
+        .map(code => productIdMap.get(code))
+        .filter(id => id !== undefined) as string[]
+
+      if (segmentsToDeleteProductIds.length > 0) {
+        await prisma.productSegment.deleteMany({
+          where: {
+            productId: { in: segmentsToDeleteProductIds },
             seasonId: seasonId,
-            brand: row["Brand"]?.toString().trim() || null,
-            styleCode: row["Style Code"]?.toString().trim() || null,
-            colorCode: row["Color Code"]?.toString().trim() || null,
-            colorDescription: row["Color Description"]?.toString().trim() || null,
-            name: row["Name"]?.toString().trim() || "",
-            modelName: row["Model Name"]?.toString().trim() || null,
-            collectionName: row["Collection Name"]?.toString().trim() || null,
-            description: row["Description"]?.toString().trim() || null,
-            productGroup: row["Product Group"]?.toString().trim() || null,
-            gender: row["Gender"]?.toString().trim() || null,
-            division: row["Division"]?.toString().trim() || null,
-            subCategory: row["Sub-Category"]?.toString().trim() || null,
-            productTypeL1: row["Product Type L1"]?.toString().trim() || null,
-            productTypeL2: row["Product Type L2"]?.toString().trim() || null,
-            productTypeL3: row["Product Type L3"]?.toString().trim() || null,
-            fitType: row["Fit Type"]?.toString().trim() || null,
-            sub1: row["SUB1"]?.toString().trim() || null,
-            sub2: row["SUB2"]?.toString().trim() || null,
-            waterproofing: row["Waterproofing"]?.toString().trim() || null,
-            heelHeight: row["Heel Height"]?.toString().trim() || null,
-            carbonPlate: row["Carbon Plate"]?.toString().trim() || null,
-            pronationType: row["Pronation Type"]?.toString().trim() || null,
-            cushioning: row["Cushioning"]?.toString().trim() || null,
-            pace: row["Pace"]?.toString().trim() || null,
-            distance: row["Distance"]?.toString().trim() || null,
-            surface: row["Surface"]?.toString().trim() || null,
-            runner: row["Runner"]?.toString().trim() || null,
-            wtw: row["WTW"]?.toString().trim() || null,
-            drop: row["DROP"]?.toString().trim() || null,
-            recommendedAssortment: row["Önerilen Asorti"]?.toString().trim() || null,
-            status: row["Statu"]?.toString().trim() === "1" ? "Aktif" : "Pasif",
-            marketingLevel: row["Marketing Level"]?.toString().trim().toUpperCase() === "X" ? "X" : null,
-            statusChangeReason: row["Statu"]?.toString().trim() === "0" ? row["Değişiklik Nedeni"]?.toString().trim() || null : null,
-            imageUrl: null,
           },
         })
+      }
+    }
 
-        // PSF Döviz kaydet
-        const psfDoviz = row["PSF Döviz"] || row["psf döviz"] || row["PSF Doviz"]
-        if (psfDoviz) {
-          const parsed = parsePSFDoviz(psfDoviz.toString())
-          if (parsed) {
-            await prisma.productPrice.upsert({
-              where: {
-                productId_seasonId_currency: {
-                  productId: product.id,
-                  seasonId,
-                  currency: parsed.currency,
-                },
-              },
-              update: {
-                price: parsed.price,
-                updatedAt: new Date(),
-              },
-              create: {
-                productId: product.id,
-                seasonId,
-                currency: parsed.currency,
-                price: parsed.price,
-              },
-            })
+    if (segmentsToCreate.length > 0) {
+      console.log(`[BATCH] ${segmentsToCreate.length} segment kaydediliyor...`)
+      const segmentsToInsert = segmentsToCreate
+        .map(s => {
+          const productId = productIdMap.get(s.productCode)
+          if (!productId) return null
+          return {
+            productId,
+            segmentId: s.segmentId,
+            seasonId: seasonId,
           }
-        }
+        })
+        .filter(s => s !== null) as any[]
 
-        // PSF TRY kaydet
-        const psfTry = row["PSF TRY"] || row["psf try"] || row["PSF Try"]
-        if (psfTry) {
-          const tryValue = parseFloat(psfTry.toString())
-          if (!isNaN(tryValue) && tryValue >= 0) {
-            await prisma.productPrice.upsert({
-              where: {
-                productId_seasonId_currency: {
-                  productId: product.id,
-                  seasonId,
-                  currency: "PSF TRY",
-                },
-              },
-              update: {
-                price: tryValue,
-                updatedAt: new Date(),
-              },
-              create: {
-                productId: product.id,
-                seasonId,
-                currency: "PSF TRY",
-                price: tryValue,
-              },
-            })
-          }
-        }
+      if (segmentsToInsert.length > 0) {
+        await prisma.productSegment.createMany({
+          data: segmentsToInsert,
+          skipDuplicates: true
+        })
+      }
+    }
 
-        // Segment kayıtları (mevcut segmentleri sil, yenilerini ekle)
-        const segmentStr = row["Segment"] || row["segment"]
-        if (segmentStr) {
-          // Mevcut segmentleri sil
-          await prisma.productSegment.deleteMany({
-            where: {
-              productId: product.id,
-              seasonId,
-            },
-          })
-
-          // Yeni segmentleri ekle
-          const segmentNames = segmentStr
-            .toString()
-            .split(",")
-            .map((s: string) => s.trim())
-            .filter((s: string) => s.length > 0)
-
-          for (const segmentName of segmentNames) {
-            const trimmedSegmentName = segmentName.trim()
+    // 6. ProductRanges - Batch upsert (daha büyük batch)
+    if (rangesToUpsert.length > 0) {
+      console.log(`[BATCH] ${rangesToUpsert.length} aralık kaydediliyor...`)
+      const batchSize = 500 // Artırıldı: 200 -> 500
+      for (let i = 0; i < rangesToUpsert.length; i += batchSize) {
+        const batch = rangesToUpsert.slice(i, i + batchSize)
+        await Promise.all(
+          batch.map(range => {
+            const productId = productIdMap.get(range.productCode)
+            if (!productId) return Promise.resolve()
             
-            // Önce case-sensitive arama
-            let segmentId = segmentMap.get(trimmedSegmentName)
-            
-            // Bulunamazsa case-insensitive arama
-            if (!segmentId) {
-              segmentId = segmentMapLower.get(trimmedSegmentName.toLowerCase())
-            }
-            
-            if (segmentId) {
-              try {
-                await prisma.productSegment.upsert({
-                  where: {
-                    productId_segmentId_seasonId: {
-                      productId: product.id,
-                      segmentId,
-                      seasonId,
-                    },
-                  },
-                  update: {},
-                  create: {
-                    productId: product.id,
-                    segmentId,
-                    seasonId,
-                  },
-                })
-                console.log(`Segment kaydedildi: "${trimmedSegmentName}" -> ${segmentId} (Product: ${trimmedCode}, Season: ${seasonId})`)
-              } catch (error: any) {
-                console.error(`Segment kaydedilirken hata: "${trimmedSegmentName}" (Product: ${trimmedCode})`, error)
-              }
-            } else {
-              // Segment bulunamadı - log ekle (sessizce atlama yerine)
-              console.warn(`Segment bulunamadı: "${trimmedSegmentName}" (Product Code: ${trimmedCode})`)
-              console.warn(`Mevcut segmentler:`, Array.from(segmentMap.keys()))
-            }
-          }
-        }
-
-        // Range kaydı
-        const rangeStr = row["Aralık"] || row["aralık"] || row["Range"]
-        if (rangeStr) {
-          const rangeName = rangeStr.toString().trim()
-          const rangeId = rangeMap.get(rangeName)
-          if (rangeId) {
-            await prisma.productRange.upsert({
+            return prisma.productRange.upsert({
               where: {
                 productId_rangeId_seasonId: {
-                  productId: product.id,
-                  rangeId,
+                  productId,
+                  rangeId: range.rangeId,
                   seasonId,
                 },
               },
               update: {},
               create: {
-                productId: product.id,
-                rangeId,
+                productId,
+                rangeId: range.rangeId,
                 seasonId,
               },
             })
-          }
-        }
+          })
+        )
+      }
+    }
 
-        // Assortment kaydı (Önerilen Asorti)
-        // Excel'deki farklı kolon adı varyasyonlarını dene
-        const assortmentStr = row["Önerilen Asorti"] || 
-                              row["önerilen asorti"] || 
-                              row["Önerilen Asorti"] || 
-                              row["ÖnerilenAsorti"] ||
-                              row["Recommended Assortment"] ||
-                              row["recommendedAssortment"] ||
-                              row["RecommendedAssortment"] ||
-                              row["Asorti"] ||
-                              row["asorti"]
-        
-        if (assortmentStr) {
-          const assortmentCode = assortmentStr.toString().trim()
-          console.log(`[DEBUG] Row ${i + 2} (Product: ${trimmedCode}): Found assortment string: "${assortmentCode}"`)
-          
-          // Önce case-sensitive arama
-          let assortmentId = assortmentMap.get(assortmentCode)
-          
-          // Bulunamazsa case-insensitive arama
-          if (!assortmentId) {
-            assortmentId = assortmentMapLower.get(assortmentCode.toLowerCase())
-            if (assortmentId) {
-              console.log(`[DEBUG] Assortment found via case-insensitive lookup: "${assortmentCode}"`)
-            }
+    // 7. ProductAssortments - Batch create (skip duplicates)
+    if (assortmentsToCreate.length > 0) {
+      console.log(`[BATCH] ${assortmentsToCreate.length} asorti kaydediliyor...`)
+      const assortmentsToInsert = assortmentsToCreate
+        .map(a => {
+          const productId = productIdMap.get(a.productCode)
+          if (!productId) return null
+          return {
+            productId,
+            assortmentId: a.assortmentId,
+            seasonId: seasonId,
           }
-          
-          if (assortmentId) {
-            // Mevcut kayıt kontrolü - eğer varsa atla (ek asorti eklenmez, sadece ilk kez eklenir)
-            const existing = await prisma.productAssortment.findFirst({
-              where: {
-                productId: product.id,
-                assortmentId,
-                seasonId,
-              },
-            })
-
-            if (!existing) {
-              await prisma.productAssortment.create({
-                data: {
-                  productId: product.id,
-                  assortmentId,
-                  seasonId,
-                },
-              })
-              console.log(`[SUCCESS] ProductAssortment kaydedildi: ${assortmentCode} -> ${assortmentId} (Product: ${trimmedCode}, Season: ${seasonId})`)
-            } else {
-              console.log(`[SKIP] ProductAssortment zaten mevcut: ${assortmentCode} (Product: ${trimmedCode})`)
-            }
-          } else {
-            console.warn(`[WARN] Assortment bulunamadı: "${assortmentCode}" (Product Code: ${trimmedCode})`)
-            console.warn(`[WARN] Mevcut asorti kodları:`, Array.from(assortmentMap.keys()))
-          }
-        } else {
-          // Debug: Excel'deki tüm kolon adlarını göster (ilk satırda)
-          if (i === 0) {
-            console.log(`[DEBUG] Excel kolon adları:`, Object.keys(row))
-          }
-        }
-
-        savedCount++
-        savedProducts.push({
-          code: trimmedCode,
-          name: row["Name"]?.toString().trim() || trimmedCode,
-          brand: row["Brand"]?.toString().trim() || null,
-          styleCode: row["Style Code"]?.toString().trim() || null,
-          colorCode: row["Color Code"]?.toString().trim() || null,
-          colorDescription: row["Color Description"]?.toString().trim() || null,
-          modelName: row["Model Name"]?.toString().trim() || null,
-          collectionName: row["Collection Name"]?.toString().trim() || null,
-          productGroup: row["Product Group"]?.toString().trim() || null,
-          gender: row["Gender"]?.toString().trim() || null,
-          division: row["Division"]?.toString().trim() || null,
-          subCategory: row["Sub-Category"]?.toString().trim() || null,
-          productTypeL1: row["Product Type L1"]?.toString().trim() || null,
-          productTypeL2: row["Product Type L2"]?.toString().trim() || null,
-          productTypeL3: row["Product Type L3"]?.toString().trim() || null,
-          fitType: row["Fit Type"]?.toString().trim() || null,
-          sub1: row["SUB1"]?.toString().trim() || null,
-          sub2: row["SUB2"]?.toString().trim() || null,
-          waterproofing: row["Waterproofing"]?.toString().trim() || null,
-          heelHeight: row["Heel Height"]?.toString().trim() || null,
-          carbonPlate: row["Carbon Plate"]?.toString().trim() || null,
-          pronationType: row["Pronation Type"]?.toString().trim() || null,
-          cushioning: row["Cushioning"]?.toString().trim() || null,
-          pace: row["Pace"]?.toString().trim() || null,
-          distance: row["Distance"]?.toString().trim() || null,
-          surface: row["Surface"]?.toString().trim() || null,
-          runner: row["Runner"]?.toString().trim() || null,
-          wtw: row["WTW"]?.toString().trim() || null,
-          drop: row["DROP"]?.toString().trim() || null,
-          recommendedAssortment: row["Önerilen Asorti"]?.toString().trim() || null,
-          segment: row["Segment"]?.toString().trim() || null,
-          range: row["Aralık"]?.toString().trim() || null,
-          psfDoviz: row["PSF Döviz"]?.toString().trim() || null,
-          psfTry: row["PSF TRY"]?.toString().trim() || null,
-          marketingLevel: row["Marketing Level"]?.toString().trim() || null,
-          status: row["Statu"]?.toString().trim() || null,
         })
-      } catch (error: any) {
-        console.error(`Row ${i + 2} save error:`, error)
-        errors.push({
-          row: i + 2,
-          message: error.message || "Kayıt sırasında bir hata oluştu",
+        .filter(a => a !== null) as any[]
+
+      if (assortmentsToInsert.length > 0) {
+        await prisma.productAssortment.createMany({
+          data: assortmentsToInsert,
+          skipDuplicates: true
         })
       }
     }
+
+    const endTime = Date.now()
+    const duration = ((endTime - startTime) / 1000).toFixed(2)
+    console.log(`[BATCH] ✅ Tamamlandı: ${duration}s`)
+
+    const savedCount = productCodes.length
 
     // Log kaydı
     await createLog({
@@ -462,7 +507,7 @@ export async function POST(request: NextRequest) {
       userEmail: session.user.email,
       action: "upload_products",
       entity: "Product",
-      description: `${savedCount} adet ürün kaydı yüklendi (Sezon: ${seasonId})`,
+      description: `${savedCount} adet ürün kaydı yüklendi (Sezon: ${seasonId}) - ${duration}s`,
       path: "/api/products/upload/step2",
       method: "POST",
     })
@@ -473,6 +518,7 @@ export async function POST(request: NextRequest) {
       errorCount: errors.length,
       savedProducts: savedProducts,
       errors: errors.length > 0 ? errors : undefined,
+      duration: `${duration}s`,
     })
   } catch (error: any) {
     console.error("Step 2 save error:", error)

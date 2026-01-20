@@ -31,17 +31,20 @@ export default function ProductBannerSelectionTab() {
   const loadMatrix = async () => {
     try {
       setLoading(true)
+      setError("")
       const response = await fetch("/api/admin/design/product-banner-matrix")
       if (response.ok) {
         const data = await response.json()
         setBanners(data.banners || [])
         setProducts(data.products || [])
       } else {
-        setError("Veri yüklenirken bir hata oluştu")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("API hatası:", response.status, errorData)
+        setError(`Veri yüklenirken bir hata oluştu: ${errorData.error || response.statusText}`)
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Matrix yükleme hatası:", error)
-      setError("Veri yüklenirken bir hata oluştu")
+      setError(`Veri yüklenirken bir hata oluştu: ${error.message || "Bilinmeyen hata"}`)
     } finally {
       setLoading(false)
     }
@@ -102,6 +105,7 @@ export default function ProductBannerSelectionTab() {
           banners={banners}
           products={products}
           onUpdate={handleUpdate}
+          onRefresh={loadMatrix}
         />
       </CardContent>
     </Card>

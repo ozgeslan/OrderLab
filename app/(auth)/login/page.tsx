@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react"
 import { signIn, useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
-import { Eye, EyeOff } from "lucide-react"
+import { Eye, EyeOff, LogOut } from "lucide-react"
+import { signOut } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -116,14 +117,41 @@ export default function LoginPage() {
         return
       }
 
+      // Session'ın güncellenmesi için kısa bir bekleme
+      await new Promise(resolve => setTimeout(resolve, 100))
+
       // Get user role from session
       const response = await fetch("/api/auth/session")
       const sessionData = await response.json()
 
-      if (sessionData?.user?.role === "admin" || sessionData?.user?.role === "customer") {
+      console.log("Session data:", sessionData) // Debug için
+
+      // Role kontrolü: admin, customer veya user (bayi paneli yetkisi varsa)
+      const userRole = sessionData?.user?.role
+      if (userRole === "admin" || userRole === "customer" || userRole === "user") {
+        // "user" rolü için bayi paneli yetkisi kontrolü yap
+        if (userRole === "user") {
+          try {
+            const customerCheckResponse = await fetch("/api/auth/check-customer-access")
+            const customerCheckData = await customerCheckResponse.json()
+            
+            if (!customerCheckData.hasAccess) {
+              setError("Bayi paneli yetkiniz bulunmamaktadır")
+              setLoading(false)
+              return
+            }
+          } catch (error) {
+            console.error("Customer access check error:", error)
+            // Hata durumunda devam et, belki yetki vardır
+          }
+        }
+        
         // Sezon seçim modal'ını göster
+        setLoading(false) // Loading state'i kapat
         setShowSeasonModal(true)
       } else {
+        setError("Yetkiniz bulunmamaktadır")
+        setLoading(false)
         router.push("/login")
       }
     } catch (error) {
@@ -134,14 +162,21 @@ export default function LoginPage() {
 
   const handleSeasonSelect = async (seasonId: string) => {
     try {
+      setLoading(true) // Loading state'i aç
       // Session'ı güncelle
       await update({ seasonId })
+      
+      // Session'ın güncellenmesi için kısa bir bekleme
+      await new Promise(resolve => setTimeout(resolve, 200))
       
       // Session'ı tekrar kontrol et
       const response = await fetch("/api/auth/session")
       const sessionData = await response.json()
 
+      console.log("Session after season select:", sessionData) // Debug için
+
       setShowSeasonModal(false)
+      setLoading(false) // Loading state'i kapat
       
       // Merkez personeli kontrolü
       const isHeadOfficeStaff = sessionData?.user?.isHeadOfficeStaff || false
@@ -156,6 +191,19 @@ export default function LoginPage() {
     } catch (error) {
       console.error("Sezon seçim hatası:", error)
       setError("Sezon seçilirken bir hata oluştu")
+      setLoading(false) // Hata durumunda da loading'i kapat
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      await signOut({ redirect: false, callbackUrl: "/login" })
+      // Session'ı tamamen temizlemek için window.location kullan
+      window.location.href = "/login"
+    } catch (error) {
+      console.error("Logout hatası:", error)
+      // Hata durumunda da sayfayı yenile
+      window.location.href = "/login"
     }
   }
 
@@ -185,7 +233,22 @@ export default function LoginPage() {
 
       {/* Content */}
       <div className="relative z-10 w-full max-w-md mx-auto">
-          <Card className="shadow-xl border-0 bg-white/95 backdrop-blur-sm">
+        {/* Logout Butonu - Eğer session varsa */}
+        {session && (
+          <div className="mb-4 flex justify-end">
+            <Button
+              onClick={handleLogout}
+              variant="outline"
+              size="sm"
+              className="text-red-600 hover:text-red-700 hover:border-red-300 border-red-200"
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              Çıkış Yap
+            </Button>
+          </div>
+        )}
+        
+        <Card className="shadow-xl border-0 bg-white/95 backdrop-blur-sm">
             <CardHeader className="space-y-1 text-center">
               <CardTitle className="text-3xl font-bold text-gray-800">
                 Hoş Geldiniz

@@ -25,12 +25,14 @@ interface ProductBannerMatrixTableProps {
   banners: Banner[]
   products: ProductRow[]
   onUpdate: (updates: { productId: string; bannerId: string; value: boolean }[]) => Promise<void>
+  onRefresh?: () => void
 }
 
 export default function ProductBannerMatrixTable({
   banners,
   products: initialProducts,
   onUpdate,
+  onRefresh,
 }: ProductBannerMatrixTableProps) {
   const [products, setProducts] = useState<ProductRow[]>(initialProducts)
   const [filteredProducts, setFilteredProducts] = useState<ProductRow[]>(initialProducts)
@@ -41,10 +43,22 @@ export default function ProductBannerMatrixTable({
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<any>(null)
   const [showPreview, setShowPreview] = useState(false)
+  const [selectedGroups, setSelectedGroups] = useState<Set<string>>(new Set(banners.map(b => b.id))) // Tüm gruplar varsayılan olarak seçili
+
+  // initialProducts değiştiğinde products state'ini güncelle
+  useEffect(() => {
+    setProducts(initialProducts)
+    setFilteredProducts(initialProducts)
+  }, [initialProducts])
+
+  // banners değiştiğinde selectedGroups state'ini güncelle
+  useEffect(() => {
+    setSelectedGroups(new Set(banners.map(b => b.id)))
+  }, [banners])
 
   useEffect(() => {
     applyFilters()
-  }, [products, filters, sortConfig])
+  }, [products, filters, sortConfig, selectedGroups])
 
   const applyFilters = () => {
     let filtered = [...products]
@@ -60,8 +74,6 @@ export default function ProductBannerMatrixTable({
           filtered = filtered.filter((p) =>
             p.styleCode.toLowerCase().includes(value.toLowerCase())
           )
-        } else if (key === "productGroup") {
-          filtered = filtered.filter((p) => p.productGroup === value)
         } else if (key.startsWith("banner_")) {
           const bannerId = key.replace("banner_", "")
           const isIncluded = value === "1"
@@ -82,9 +94,6 @@ export default function ProductBannerMatrixTable({
         } else if (sortConfig.column === "styleCode") {
           aVal = a.styleCode
           bVal = b.styleCode
-        } else if (sortConfig.column === "productGroup") {
-          aVal = a.productGroup
-          bVal = b.productGroup
         } else if (sortConfig.column.startsWith("banner_")) {
           const bannerId = sortConfig.column.replace("banner_", "")
           aVal = a.banners[bannerId] ? 1 : 0
@@ -216,104 +225,40 @@ export default function ProductBannerMatrixTable({
         body: formData,
       })
 
-      const validateData = await validateResponse.json()
+      let validateData: any = {}
+      try {
+        const responseText = await validateResponse.text()
+        if (responseText) {
+          validateData = JSON.parse(responseText)
+        }
+      } catch (parseError) {
+        console.error("JSON parse hatası:", parseError)
+        alert("Validasyon yanıtı parse edilemedi")
+        return
+      }
 
       if (!validateResponse.ok) {
         alert(validateData.error || "Validasyon hatası")
         return
       }
 
-      // Hata varsa göster ve dur
-      if (validateData.errors && validateData.errors.length > 0) {
-        setPreview({ errors: validateData.errors, updates: null })
-        setShowPreview(true)
-        return
-      }
-
-      // Hata yoksa otomatik kaydet
-      // Tüm güncellemeleri topla
-      const buffer = await file.arrayBuffer()
-      const XLSX = await import("xlsx")
-      const workbook = XLSX.read(buffer, { type: "buffer" })
-      const sheetName = workbook.SheetNames[0]
-      const worksheet = workbook.Sheets[sheetName]
-      // Başlık satırını atla
-      const rawData = XLSX.utils.sheet_to_json(worksheet, { 
-        header: 1,
-        defval: "",
-      }) as any[]
+      // Validasyon sonrası direkt kaydetme yapılıyor (backend'de)
+      // Backend hatasız satırları otomatik kaydediyor
+      const errorCount = validateData.errors ? validateData.errors.length : 0
+      const successCount = validateData.successCount || 0
+      const processedRows = validateData.processedRows || 0
       
-      if (rawData.length === 0) {
-        alert("Excel dosyası boş")
-        return
-      }
+      const message = errorCount > 0
+        ? `${successCount} satır başarıyla kaydedildi. ${errorCount} satır hatalı olduğu için atlandı.`
+        : `${successCount} satır başarıyla kaydedildi!`
       
-      const headers = rawData[0] as string[]
-      const data = rawData.slice(1).map((row: any[]) => {
-        const rowObj: any = {}
-        headers.forEach((header: string, index: number) => {
-          if (header) {
-            rowObj[header] = row[index] || ""
-          }
-        })
-        return rowObj
-      })
-
-      const bannersResponse = await fetch("/api/admin/design/banners")
-      const bannersData = await bannersResponse.json()
-      const activeBanners = bannersData.filter((b: Banner) => b.isActive)
-
-      const productCodes = data.map((row) => {
-        const productCode = row["Ürün Kodu"] || row["Product Code"]
-        return productCode?.toString().trim()
-      }).filter(Boolean)
-
-      const productsResponse = await fetch(`/api/products?codes=${productCodes.join(",")}`)
-      const productsData = await productsResponse.json()
-      const productMap = new Map<string, string>()
-      productsData.forEach((p: any) => {
-        productMap.set(p.code, p.id)
-      })
-
-      const allUpdates: { productId: string; bannerId: string; value: boolean }[] = []
-
-      data.forEach((row) => {
-        const productCode = (row["Ürün Kodu"] || row["Product Code"])?.toString().trim()
-        
-        // Başlık satırını atla
-        if (!productCode || productCode.toLowerCase() === "ürün kodu" || productCode.toLowerCase() === "product code") {
-          return
-        }
-        
-        const productId = productMap.get(productCode)
-        if (productId) {
-          activeBanners.forEach((banner: Banner) => {
-            const value = row[banner.name]
-            const isIncluded = value === 1 || value === "1" || value === true || value === "X" || value === "x"
-            allUpdates.push({
-              productId,
-              bannerId: banner.id,
-              value: isIncluded,
-            })
-          })
-        }
-      })
-
-      // Toplu güncelleme yap
-      const updateResponse = await fetch("/api/admin/design/product-banner-matrix/bulk", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ updates: allUpdates }),
-      })
-
-      if (updateResponse.ok) {
-        const updateData = await updateResponse.json()
-        alert(`Güncellemeler başarıyla kaydedildi! (${updateData.successCount} başarılı)`)
-        // Sayfayı yenile
-        window.location.reload()
+      alert(message)
+      // Parent component'teki loadMatrix fonksiyonunu çağır
+      if (onRefresh) {
+        onRefresh()
       } else {
-        const errorData = await updateResponse.json()
-        alert(errorData.error || "Güncelleme sırasında bir hata oluştu")
+        // Fallback: sayfayı yenile
+        window.location.reload()
       }
     } catch (error) {
       console.error("Excel yükleme hatası:", error)
@@ -322,9 +267,6 @@ export default function ProductBannerMatrixTable({
       setLoading(false)
     }
   }
-
-  // Unique değerler için filtre seçenekleri
-  const productGroups = Array.from(new Set(products.map((p) => p.productGroup).filter(Boolean)))
 
   const getSortIcon = (column: string) => {
     if (sortConfig?.column !== column) {
@@ -336,6 +278,15 @@ export default function ProductBannerMatrixTable({
       <ArrowDown className="w-4 h-4" />
     )
   }
+
+  // Seçilen gruplara göre filtreleme
+  // TÜM ürünleri göster - kullanıcı ürünleri görüp gruplara atayabilmeli
+  const getProductsForSelectedGroups = () => {
+    // Tüm ürünleri göster, grup seçimi sadece hangi grup sütunlarının görüneceğini belirler
+    return filteredProducts
+  }
+
+  const productsForSelectedGroups = getProductsForSelectedGroups()
 
   return (
     <div className="space-y-4">
@@ -369,19 +320,6 @@ export default function ProductBannerMatrixTable({
         </div>
       </div>
 
-      {/* Hata Gösterimi */}
-      {showPreview && preview && preview.errors && preview.errors.length > 0 && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg mb-4">
-          <h3 className="font-semibold text-red-800 mb-2">Hatalı Satırlar:</h3>
-          <ul className="list-disc list-inside space-y-1 text-sm text-red-700">
-            {preview.errors.map((error: any, index: number) => (
-              <li key={index}>
-                Satır {error.row}: {error.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       {/* Tablo */}
       <div className="border rounded-lg overflow-x-auto">
@@ -389,22 +327,22 @@ export default function ProductBannerMatrixTable({
           <thead className="bg-gray-50 sticky top-0">
             {/* Başlık Satırı */}
             <tr>
-              {banners.map((banner) => (
-                <th
-                  key={banner.id}
-                  className="px-4 py-2 text-left text-sm font-semibold border-b min-w-[120px]"
-                >
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleSort(`banner_${banner.id}`)}
-                      className="flex items-center gap-1 hover:text-blue-600"
-                    >
-                      {banner.name}
-                      {getSortIcon(`banner_${banner.id}`)}
-                    </button>
-                  </div>
-                </th>
-              ))}
+              {banners.map((banner, index) => (
+                  <th
+                    key={banner.id}
+                    className="px-4 py-2 text-left text-sm font-semibold border-b min-w-[120px]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleSort(`banner_${banner.id}`)}
+                        className="flex items-center gap-1 hover:text-blue-600"
+                      >
+                        Grup {index + 1}
+                        {getSortIcon(`banner_${banner.id}`)}
+                      </button>
+                    </div>
+                  </th>
+                ))}
               <th className="px-4 py-2 text-left text-sm font-semibold border-b min-w-[120px]">
                 <div className="flex items-center gap-2">
                   <button
@@ -430,35 +368,24 @@ export default function ProductBannerMatrixTable({
               <th className="px-4 py-2 text-left text-sm font-semibold border-b min-w-[100px]">
                 Image
               </th>
-              <th className="px-4 py-2 text-left text-sm font-semibold border-b min-w-[120px]">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleSort("productGroup")}
-                    className="flex items-center gap-1 hover:text-blue-600"
-                  >
-                    Product Group
-                    {getSortIcon("productGroup")}
-                  </button>
-                </div>
-              </th>
             </tr>
             {/* Filtre Satırı */}
             <tr>
               {banners.map((banner) => (
-                <th key={banner.id} className="px-4 py-2 border-b bg-gray-50">
-                  <select
-                    value={filters[`banner_${banner.id}`] || "Tümü"}
-                    onChange={(e) =>
-                      setFilters({ ...filters, [`banner_${banner.id}`]: e.target.value })
-                    }
-                    className="w-full text-xs border rounded px-2 py-1"
-                  >
-                    <option value="Tümü">Tümü</option>
-                    <option value="1">Var</option>
-                    <option value="0">Yok</option>
-                  </select>
-                </th>
-              ))}
+                  <th key={banner.id} className="px-4 py-2 border-b bg-gray-50">
+                    <select
+                      value={filters[`banner_${banner.id}`] || "Tümü"}
+                      onChange={(e) =>
+                        setFilters({ ...filters, [`banner_${banner.id}`]: e.target.value })
+                      }
+                      className="w-full text-xs border rounded px-2 py-1"
+                    >
+                      <option value="Tümü">Tümü</option>
+                      <option value="1">Var</option>
+                      <option value="0">Yok</option>
+                    </select>
+                  </th>
+                ))}
               <th className="px-4 py-2 border-b bg-gray-50">
                 <Input
                   type="text"
@@ -478,62 +405,53 @@ export default function ProductBannerMatrixTable({
                 />
               </th>
               <th className="px-4 py-2 border-b bg-gray-50"></th>
-              <th className="px-4 py-2 border-b bg-gray-50">
-                <select
-                  value={filters.productGroup || "Tümü"}
-                  onChange={(e) =>
-                    setFilters({ ...filters, productGroup: e.target.value })
-                  }
-                  className="w-full text-xs border rounded px-2 py-1"
-                >
-                  <option value="Tümü">Tümü</option>
-                  {productGroups.map((group) => (
-                    <option key={group} value={group}>
-                      {group}
-                    </option>
-                  ))}
-                </select>
-              </th>
             </tr>
           </thead>
           <tbody>
-            {filteredProducts.map((product) => (
-              <tr key={product.productId} className="border-b hover:bg-gray-50">
-                {banners.map((banner) => (
-                  <td key={banner.id} className="px-4 py-2 text-center">
-                    <Checkbox
-                      checked={product.banners[banner.id] || false}
-                      onCheckedChange={(checked) =>
-                        handleCheckboxChange(product.productId, banner.id, checked as boolean)
-                      }
-                    />
-                  </td>
-                ))}
-                <td className="px-4 py-2 text-sm">{product.styleCode || "-"}</td>
-                <td className="px-4 py-2 text-sm">{product.productCode}</td>
-                <td className="px-4 py-2">
-                  <div className="relative w-16 h-16 border rounded overflow-hidden bg-gray-100">
-                    <Image
-                      src={`/api/products/${product.productCode}/image`}
-                      alt={product.productCode}
-                      fill
-                      className="object-cover"
-                      onError={(e) => {
-                        ;(e.target as HTMLImageElement).style.display = "none"
-                      }}
-                    />
-                  </div>
+            {productsForSelectedGroups.length === 0 ? (
+              <tr>
+                <td 
+                  colSpan={banners.length + 3} 
+                  className="text-center py-8 text-gray-500"
+                >
+                  Ürün bulunamadı
                 </td>
-                <td className="px-4 py-2 text-sm">{product.productGroup || "-"}</td>
               </tr>
-            ))}
+            ) : (
+              productsForSelectedGroups.map((product) => (
+                <tr key={product.productId} className="border-b hover:bg-gray-50">
+                  {banners.map((banner) => (
+                      <td key={banner.id} className="px-4 py-2 text-center">
+                        <Checkbox
+                          checked={product.banners[banner.id] || false}
+                          onCheckedChange={(checked) =>
+                            handleCheckboxChange(product.productId, banner.id, checked as boolean)
+                          }
+                        />
+                      </td>
+                    ))}
+                  <td className="px-4 py-2 text-sm">{product.styleCode || "-"}</td>
+                  <td className="px-4 py-2 text-sm">{product.productCode}</td>
+                  <td className="px-4 py-2">
+                    <div className="relative w-16 h-16 border rounded overflow-hidden bg-gray-100">
+                      <Image
+                        src={`/api/products/${product.productCode}/image`}
+                        alt={product.productCode}
+                        fill
+                        className="object-cover"
+                        onError={(e) => {
+                          ;(e.target as HTMLImageElement).style.display = "none"
+                        }}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
 
-      {filteredProducts.length === 0 && (
-        <div className="text-center py-8 text-gray-500">Ürün bulunamadı</div>
-      )}
     </div>
   )
 }

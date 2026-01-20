@@ -52,3 +52,51 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
   }
 }
+
+// POST: Çok fazla ürün kodu için (431 hatası önlemek için)
+export async function POST(request: NextRequest) {
+  try {
+    const session = await getServerSession(authOptions)
+    if (!session || session.user.role !== "admin") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const { codes } = body
+    const seasonId = body.seasonId || session.seasonId
+
+    if (!codes || !Array.isArray(codes)) {
+      return NextResponse.json(
+        { error: "codes array gerekli" },
+        { status: 400 }
+      )
+    }
+
+    const where: any = {
+      code: { in: codes },
+    }
+    
+    // Sezon filtresi - opsiyonel (Excel yükleme için sezon filtresi olmayabilir)
+    if (seasonId) {
+      where.seasonId = seasonId
+    }
+
+    const products = await prisma.product.findMany({
+      where,
+      select: {
+        id: true,
+        code: true,
+        name: true,
+      },
+      orderBy: {
+        code: "asc",
+      },
+      // POST request için limit yok (Excel yükleme için)
+    })
+
+    return NextResponse.json(products)
+  } catch (error) {
+    console.error("Ürün listesi hatası:", error)
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  }
+}

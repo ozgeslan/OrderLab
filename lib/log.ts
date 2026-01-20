@@ -75,8 +75,7 @@ export async function createLog(params: CreateLogParams) {
             statusCode: statusCode || null,
             requestData: requestData ? JSON.stringify(requestData) : null,
             responseData: responseData ? JSON.stringify(responseData) : null,
-            seasonId: seasonId || null,
-            seasonCode: seasonCode || null,
+            // seasonId ve seasonCode Log modelinde yok, bu yüzden kaldırıldı
           },
         })
         return
@@ -86,13 +85,14 @@ export async function createLog(params: CreateLogParams) {
       console.warn("Log modeli bulunamadı, raw SQL kullanılıyor:", modelError.message)
     }
 
-    // Raw SQL ile log kaydı oluştur
+    // Raw SQL ile log kaydı oluştur - PostgreSQL syntax'ı
+    // Not: seasonId ve seasonCode alanları tabloda yok, bu yüzden SQL'den çıkarıldı
     const sql = `
       INSERT INTO logs (
-        id, userId, userName, userEmail, action, entity, entityId, 
-        description, ipAddress, userAgent, method, path, statusCode, 
-        requestData, responseData, seasonId, seasonCode, createdAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, "userId", "userName", "userEmail", action, entity, "entityId", 
+        description, "ipAddress", "userAgent", method, path, "statusCode", 
+        "requestData", "responseData", "createdAt"
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     `
     
     const values = [
@@ -111,8 +111,6 @@ export async function createLog(params: CreateLogParams) {
       statusCode || null,
       requestData ? JSON.stringify(requestData) : null,
       responseData ? JSON.stringify(responseData) : null,
-      seasonId || null,
-      seasonCode || null,
       new Date().toISOString(),
     ]
 

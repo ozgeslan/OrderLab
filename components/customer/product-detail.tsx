@@ -114,11 +114,11 @@ export default function ProductDetail({ productData }: ProductDetailProps) {
     loadImages()
   }, [product.code])
 
-  // Carileri yükle
+  // Carileri yükle (ürün segment'lerine göre filtrelenmiş)
   useEffect(() => {
     const loadCustomers = async () => {
       try {
-        const response = await fetch("/api/customer/customers")
+        const response = await fetch(`/api/customer/customers?productId=${product.id}`)
         if (response.ok) {
           const data = await response.json()
           setCustomers(data)
@@ -127,8 +127,10 @@ export default function ProductDetail({ productData }: ProductDetailProps) {
         console.error("Cari yükleme hatası:", error)
       }
     }
-    loadCustomers()
-  }, [])
+    if (product.id) {
+      loadCustomers()
+    }
+  }, [product.id])
 
   // Kullanıcı asortilerini yükle
   useEffect(() => {
